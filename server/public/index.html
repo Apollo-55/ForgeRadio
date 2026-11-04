@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Foundry Radio</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📻</text></svg>">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- Login -->
+  <section id="login" class="login" hidden>
+    <form id="login-form" class="card">
+      <h1>📻 Foundry Radio</h1>
+      <label>Passwort <input type="password" id="login-password" autocomplete="current-password" required autofocus></label>
+      <button class="primary" type="submit">Anmelden</button>
+      <p id="login-error" class="error" hidden></p>
+    </form>
+  </section>
+
+  <!-- App -->
+  <main id="app" hidden>
+    <header class="topbar">
+      <h1>📻 Foundry Radio</h1>
+      <span id="conn" class="conn" title="Verbindung zum Server">●</span>
+      <button id="logout" class="ghost small">Abmelden</button>
+    </header>
+
+    <section class="decks">
+      <article class="deck" data-channel="music">
+        <header><h2>🎵 Musik</h2></header>
+        <div class="deck-body"></div>
+      </article>
+      <article class="deck" data-channel="ambience">
+        <header><h2>🌧️ Ambience</h2></header>
+        <div class="deck-body"></div>
+      </article>
+    </section>
+
+    <section class="card add">
+      <nav class="tabs" role="tablist">
+        <button role="tab" data-tab="youtube" class="active">YouTube</button>
+        <button role="tab" data-tab="upload">Datei-Upload</button>
+        <button role="tab" data-tab="stream">Stream-Link</button>
+        <button role="tab" data-tab="tta">Tabletop Audio</button>
+      </nav>
+
+      <form class="tab-panel" data-panel="youtube">
+        <input name="url" type="url" placeholder="https://www.youtube.com/watch?v=…" required>
+        <select name="kind"><option value="music">Musik</option><option value="ambience">Ambience</option></select>
+        <button class="primary" name="mode" value="play" type="submit">Importieren &amp; sofort spielen</button>
+        <button name="mode" value="import" type="submit">Nur importieren</button>
+        <p class="hint">Der Track wird einmal auf den Server geladen und liegt danach in deiner Bibliothek. Er spielt schon während des Imports.</p>
+      </form>
+
+      <form class="tab-panel" data-panel="upload" hidden>
+        <label class="drop" id="drop">
+          <input name="files" type="file" accept="audio/*" multiple required>
+          <span>Audiodateien hierher ziehen oder klicken</span>
+        </label>
+        <select name="kind"><option value="music">Musik</option><option value="ambience">Ambience</option></select>
+        <button class="primary" type="submit">Hochladen</button>
+        <progress id="upload-progress" max="1" value="0" hidden></progress>
+      </form>
+
+      <form class="tab-panel" data-panel="stream" hidden>
+        <input name="url" type="url" placeholder="https://… (direkte Audio-/Stream-URL)" required>
+        <input name="title" type="text" placeholder="Titel (optional)">
+        <select name="kind"><option value="music">Musik</option><option value="ambience">Ambience</option></select>
+        <button class="primary" type="submit">Hinzufügen</button>
+      </form>
+
+      <div class="tab-panel" data-panel="tta" hidden>
+        <div class="row">
+          <input id="tta-search" type="search" placeholder="Tabletop Audio durchsuchen (Taverne, Wald, Kampf …)">
+        </div>
+        <ul id="tta-list" class="tta-list"><li class="muted">Wird geladen …</li></ul>
+        <p class="hint">Tracks von <a href="https://tabletopaudio.com" target="_blank" rel="noopener">tabletopaudio.com</a> (Tim Gerke). Wenn dir die Tracks gefallen, unterstütze ihn auf Patreon.</p>
+      </div>
+    </section>
+
+    <section class="card library">
+      <header class="lib-head">
+        <h2>Bibliothek</h2>
+        <input id="search" type="search" placeholder="Suchen …">
+        <select id="filter">
+          <option value="">Alle</option>
+          <option value="music">Musik</option>
+          <option value="ambience">Ambience</option>
+        </select>
+      </header>
+      <ul id="tracks" class="tracks"></ul>
+    </section>
+  </main>
+
+  <div id="toast" class="toast" hidden></div>
+  <script src="app.js" type="module"></script>
+</body>
+</html>

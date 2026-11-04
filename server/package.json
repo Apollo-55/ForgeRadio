@@ -1,0 +1,14 @@
+{
+  "name": "foundry-radio-server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "src/index.js",
+  "scripts": { "start": "node src/index.js" },
+  "engines": { "node": ">=20" },
+  "dependencies": {
+    "express": "5.1.0",
+    "multer": "2.0.2",
+    "ws": "8.18.3"
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "id": "foundry-radio",
+  "title": "Foundry Radio",
+  "description": "Spielt Musik und Ambience synchron bei allen Spielern ab, gesteuert über die externe Foundry-Radio-Web-App. Ohne Playlists, ohne Music Player.",
+  "version": "0.1.0",
+  "authors": [{ "name": "Martin Lilienthal" }],
+  "compatibility": { "minimum": "13", "verified": "13.351" },
+  "esmodules": ["scripts/radio.mjs"],
+  "styles": ["styles/radio.css"],
+  "languages": [
+    { "lang": "de", "name": "Deutsch", "path": "lang/de.json" },
+    { "lang": "en", "name": "English", "path": "lang/en.json" }
+  ],
+  "flags": {}
+}

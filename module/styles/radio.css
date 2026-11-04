@@ -1,0 +1,14 @@
+.foundry-radio-open {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4em;
+}
+.foundry-radio-open .fr-dot {
+  width: 0.6em;
+  height: 0.6em;
+  border-radius: 50%;
+  background: #888;
+}
+.foundry-radio-open.connected .fr-dot { background: #4caf50; }
+.foundry-radio-open.disconnected .fr-dot { background: #e05a47; }

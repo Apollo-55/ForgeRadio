@@ -1,0 +1,21 @@
+services:
+  foundry-radio:
+    build: .
+    image: foundry-radio:latest
+    container_name: foundry-radio
+    restart: unless-stopped
+    environment:
+      RADIO_PASSWORD: "bitte-aendern"              # Passwort für die Radio-Web-App
+      PUBLIC_URL: "https://radio.example.com"      # Öffentliche HTTPS-Adresse des Radios
+      # MAX_UPLOAD_MB: "300"
+      # YTDLP_COOKIES: "/data/cookies.txt"         # nur bei YouTube-Bot-Sperre nötig (siehe README)
+    volumes:
+      - ./data:/data
+    ports:
+      - "127.0.0.1:3000:3000"                      # nur lokal – der Reverse-Proxy macht HTTPS
+    # Läuft Foundry/der Proxy auch in Docker, stattdessen dessen Netzwerk nutzen:
+    # networks: [proxy]
+
+# networks:
+#   proxy:
+#     external: true
