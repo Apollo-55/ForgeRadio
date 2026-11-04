@@ -7,6 +7,8 @@ let tracks = [];
 let state = null;          // { music: {...}, ambience: {...} }
 let clockOffset = 0;       // serverZeit - lokaleZeit
 let sourceList = [];
+let playlists = [];
+const openPlaylists = new Set(); // aufgeklappte Playlists (bleiben beim Neuzeichnen offen)
 const sourceLabel = (id) => sourceList.find((s) => s.id === id)?.label ?? id;
 const CHANNEL_LABEL = { music: "Musik", ambience: "Ambience" };
 const HEADERS = { "X-Requested-With": "foundry-radio" };
@@ -98,10 +100,13 @@ function connectWs() {
       state = msg.channels;
       renderDecks();
       renderTracks();
+      renderPlaylists();
     } else if (msg.type === "pong") {
       clockOffset = msg.server - (msg.t0 + Date.now()) / 2;
     } else if (msg.type === "library" && !$("#app").hidden) {
       loadTracks().catch(() => {});
+    } else if (msg.type === "playlists" && !$("#app").hidden) {
+      loadPlaylists().catch(() => {});
     }
   };
 }
@@ -127,10 +132,13 @@ function buildDeck(deckEl) {
   const id = deckEl.dataset.channel;
   deckEl.querySelector(".deck-body").innerHTML = `
     <div class="now"><div class="title muted">Stille</div><div class="sub"></div></div>
+    <div class="pl-now" hidden></div>
     <div class="progress"><div class="bar"></div></div>
     <div class="times"><span class="pos">0:00</span><span class="dur"></span></div>
     <div class="controls">
+      <button class="icon" data-act="prev" title="Vorheriger Titel (Playlist)" hidden>⏮</button>
       <button class="icon" data-act="toggle" title="Pause / Weiter">⏯</button>
+      <button class="icon" data-act="next" title="Nächster Titel (Playlist)" hidden>⏭</button>
       <button class="icon" data-act="stop" title="Stopp (ausblenden)">⏹</button>
       <label class="vol" title="Lautstärke für alle">🔊 <input type="range" min="0" max="1" step="0.01" data-set="volume"></label>
       <label title="Endlosschleife"><input type="checkbox" data-set="loop"> Loop</label>
@@ -143,6 +151,8 @@ function buildDeck(deckEl) {
     if (!c?.track) return;
     await api(`channels/${id}/${c.playing ? "pause" : "resume"}`, { method: "POST" });
   });
+  deckEl.querySelector('[data-act="prev"]').onclick = run(() => api(`channels/${id}/prev`, { method: "POST" }));
+  deckEl.querySelector('[data-act="next"]').onclick = run(() => api(`channels/${id}/next`, { method: "POST" }));
   deckEl.querySelector('[data-act="stop"]').onclick = run(() => api(`channels/${id}/stop`, { method: "POST" }));
 
   const vol = deckEl.querySelector('[data-set="volume"]');
@@ -176,6 +186,15 @@ function renderDecks() {
     $(".now .sub", deckEl).textContent = c.track
       ? `${sourceLabel(c.track.source)}${c.track.live ? " · live" : ""}${c.playing ? "" : " · pausiert"}`
       : "";
+    const pl = c.playlist;
+    const plEl = $(".pl-now", deckEl);
+    plEl.hidden = !pl;
+    if (pl) {
+      plEl.innerHTML = `<span class="pl-name">▤ ${esc(pl.name)}</span> <span class="muted">${pl.index + 1}/${pl.count}${pl.shuffle ? " · 🔀" : ""}${pl.repeat ? " · 🔁" : ""}</span>`
+        + `<div class="muted">${pl.next ? `Als Nächstes: ${esc(pl.next)}` : "Letzter Titel"}${c.loop ? " · Loop an – Playlist hält an diesem Titel" : ""}</div>`;
+    }
+    $('[data-act="prev"]', deckEl).hidden = !pl;
+    $('[data-act="next"]', deckEl).hidden = !pl;
     $(".progress", deckEl).classList.toggle("live", !!c.track?.live);
     $(".dur", deckEl).textContent = c.track?.live ? "live" : fmt(c.track?.duration);
     $('[data-act="toggle"]', deckEl).textContent = c.playing ? "⏸" : "▶";
@@ -207,6 +226,7 @@ setInterval(tickProgress, 500);
 async function loadTracks() {
   tracks = await api("tracks");
   renderTracks();
+  renderPlaylists();
 }
 
 function renderTracks() {
@@ -244,6 +264,11 @@ function renderTracks() {
       <div class="actions">
         <button class="small play-m" data-play="music" title="Auf Kanal Musik spielen">▶ Musik</button>
         <button class="small play-a" data-play="ambience" title="Auf Kanal Ambience spielen">▶ Ambience</button>
+        <select class="small add-pl" title="Zu Playlist hinzufügen" ${t.live ? "disabled" : ""}>
+          <option value="">+ Playlist</option>
+          ${playlists.map((p) => `<option value="${esc(p.id)}">${esc(p.name)}${p.trackIds.includes(t.id) ? " ✓" : ""}</option>`).join("")}
+          <option value="__new">Neue Playlist …</option>
+        </select>
         <button class="small" data-edit title="Umbenennen / Tags">✎</button>
         <button class="small danger" data-del title="Löschen">🗑</button>
       </div>`;
@@ -251,6 +276,20 @@ function renderTracks() {
       b.disabled = t.status === "error";
       b.onclick = run(() => api(`channels/${b.dataset.play}/play`, { method: "POST", body: { trackId: t.id } }));
     }
+    const sel = $(".add-pl", li);
+    if (t.live) sel.title = "Live-Streams haben kein Ende und passen nicht in Playlists";
+    sel.onchange = run(async () => {
+      let id = sel.value;
+      sel.value = "";
+      if (!id) return;
+      if (id === "__new") {
+        const name = prompt("Name der neuen Playlist");
+        if (!name) return;
+        id = (await api("playlists", { method: "POST", body: { name, kind: t.kind } })).id;
+      }
+      const p = await api(`playlists/${id}/tracks`, { method: "POST", body: { trackId: t.id } });
+      toast(`Zu „${p.name}“ hinzugefügt.`);
+    });
     $("[data-edit]", li).onclick = run(async () => {
       const title = prompt("Titel", t.title);
       if (title == null) return;
@@ -272,6 +311,124 @@ function renderTracks() {
 $("#search").addEventListener("input", renderTracks);
 $("#filter").addEventListener("change", renderTracks);
 
+/* ---------------- Playlists ---------------- */
+
+async function loadPlaylists() {
+  playlists = await api("playlists");
+  renderPlaylists();
+  renderTracks();
+}
+
+$("#pl-new").addEventListener("click", run(async () => {
+  const name = prompt("Name der neuen Playlist");
+  if (!name) return;
+  const p = await api("playlists", { method: "POST", body: { name } });
+  openPlaylists.add(p.id);
+}));
+
+const savePl = (p, patch) => api(`playlists/${p.id}`, { method: "PATCH", body: patch });
+
+function renderPlaylists() {
+  const list = $("#playlists");
+  if (!playlists.length) {
+    list.innerHTML = `<li class="empty">Noch keine Playlists. Lege eine an oder nutze „+ Playlist“ bei einem Track.</li>`;
+    return;
+  }
+  const byId = new Map(tracks.map((t) => [t.id, t]));
+  list.replaceChildren(...playlists.map((p) => {
+    const items = p.trackIds.map((id) => byId.get(id)).filter(Boolean);
+    const total = items.reduce((s, t) => s + (t.duration || 0), 0);
+    const activeOn = ["music", "ambience"].find((c) => state?.[c]?.playlist?.id === p.id);
+    const currentId = activeOn && state[activeOn].track?.id;
+
+    const li = document.createElement("li");
+    li.className = "pl" + (activeOn ? ` playing-${activeOn}` : "");
+    li.innerHTML = `
+      <div class="pl-head">
+        <button class="ghost small pl-toggle" aria-expanded="${openPlaylists.has(p.id)}" title="Auf-/zuklappen">${openPlaylists.has(p.id) ? "▾" : "▸"}</button>
+        <div class="meta">
+          <div class="name">${esc(p.name)}</div>
+          <div class="info">
+            <span>${items.length} Track${items.length === 1 ? "" : "s"}</span>
+            ${total ? `<span>${fmt(total)}</span>` : ""}
+            ${p.shuffle ? "<span>🔀 Zufall</span>" : ""}${p.repeat ? "<span>🔁 Wiederholen</span>" : ""}
+            ${activeOn ? `<span class="badge ${activeOn}">läuft auf ${CHANNEL_LABEL[activeOn]}</span>` : ""}
+          </div>
+        </div>
+        <div class="actions">
+          <button class="small play-m" data-start="music" ${items.length ? "" : "disabled"}>▶ Musik</button>
+          <button class="small play-a" data-start="ambience" ${items.length ? "" : "disabled"}>▶ Ambience</button>
+        </div>
+      </div>
+      <div class="pl-body" ${openPlaylists.has(p.id) ? "" : "hidden"}>
+        <div class="pl-opts">
+          <label><input type="checkbox" data-opt="shuffle" ${p.shuffle ? "checked" : ""}> Zufällige Reihenfolge</label>
+          <label><input type="checkbox" data-opt="repeat" ${p.repeat ? "checked" : ""}> Am Ende wiederholen</label>
+          <span class="spacer"></span>
+          <button class="small" data-rename>✎ Umbenennen</button>
+          <button class="small danger" data-delete>🗑 Löschen</button>
+        </div>
+        <ol class="pl-tracks"></ol>
+      </div>`;
+
+    $(".pl-toggle", li).onclick = () => {
+      openPlaylists.has(p.id) ? openPlaylists.delete(p.id) : openPlaylists.add(p.id);
+      renderPlaylists();
+    };
+    for (const b of $$("[data-start]", li)) {
+      b.onclick = run(() => api(`channels/${b.dataset.start}/playlist`, { method: "POST", body: { playlistId: p.id } }));
+    }
+    for (const c of $$("[data-opt]", li)) c.onchange = run(() => savePl(p, { [c.dataset.opt]: c.checked }));
+    $("[data-rename]", li).onclick = run(async () => {
+      const name = prompt("Name", p.name);
+      if (name) await savePl(p, { name });
+    });
+    $("[data-delete]", li).onclick = run(async () => {
+      if (!confirm(`Playlist „${p.name}“ löschen? Die Tracks bleiben in der Bibliothek.`)) return;
+      await api(`playlists/${p.id}`, { method: "DELETE" });
+    });
+
+    const ol = $(".pl-tracks", li);
+    if (!items.length) ol.innerHTML = `<li class="muted">Leer – füge Tracks über „+ Playlist“ in der Bibliothek hinzu.</li>`;
+    const ids = items.map((t) => t.id);
+    const move = (from, to) => {
+      if (to < 0 || to >= ids.length || from === to) return;
+      const next = [...ids];
+      next.splice(to, 0, next.splice(from, 1)[0]);
+      return savePl(p, { trackIds: next });
+    };
+    items.forEach((t, i) => {
+      const row = document.createElement("li");
+      row.className = "pl-track" + (t.id === currentId ? " current" : "");
+      row.draggable = true;
+      row.innerHTML = `
+        <span class="grip" title="Ziehen zum Sortieren">⋮⋮</span>
+        <span class="t">${esc(t.title)}${t.status === "error" ? ' <span class="err">⚠</span>' : ""}</span>
+        <span class="muted">${fmt(t.duration)}</span>
+        <button class="small icon-s" data-up title="Nach oben" ${i === 0 ? "disabled" : ""}>↑</button>
+        <button class="small icon-s" data-down title="Nach unten" ${i === items.length - 1 ? "disabled" : ""}>↓</button>
+        <button class="small icon-s" data-from title="Playlist ab hier auf ${CHANNEL_LABEL[activeOn ?? p.kind]} spielen">▶</button>
+        <button class="small icon-s danger" data-remove title="Aus Playlist entfernen">✕</button>`;
+      $("[data-up]", row).onclick = run(() => move(i, i - 1));
+      $("[data-down]", row).onclick = run(() => move(i, i + 1));
+      $("[data-from]", row).onclick = run(() =>
+        api(`channels/${activeOn ?? p.kind}/playlist`, { method: "POST", body: { playlistId: p.id, trackId: t.id } }));
+      $("[data-remove]", row).onclick = run(() => savePl(p, { trackIds: ids.filter((x) => x !== t.id) }));
+      row.addEventListener("dragstart", (e) => { e.dataTransfer.setData("text/plain", String(i)); row.classList.add("dragging"); });
+      row.addEventListener("dragend", () => row.classList.remove("dragging"));
+      row.addEventListener("dragover", (e) => { e.preventDefault(); row.classList.add("over"); });
+      row.addEventListener("dragleave", () => row.classList.remove("over"));
+      row.addEventListener("drop", run(async (e) => {
+        e.preventDefault();
+        row.classList.remove("over");
+        await move(+e.dataTransfer.getData("text/plain"), i);
+      }));
+      ol.append(row);
+    });
+    return li;
+  }));
+}
+
 /* ---------------- Quellen (Hinzufügen-Tabs) ---------------- */
 
 const KIND_SELECT = `<select name="kind" title="Vorgeschlagener Kanal"><option value="music">Musik</option><option value="ambience">Ambience</option></select>`;
@@ -282,7 +439,7 @@ function renderSources() {
   tabs.replaceChildren();
   panels.replaceChildren();
 
-  sourceList.forEach((src, i) => {
+  sourceList.forEach((src) => {
     const tab = document.createElement("button");
     tab.type = "button";
     tab.role = "tab";
@@ -302,8 +459,8 @@ function renderSources() {
     panels.append(panel);
 
     tab.onclick = () => selectTab(src.id);
-    if (i === 0) selectTab(src.id);
   });
+  if (sourceList.length) selectTab(sourceList[0].id);
 }
 
 function selectTab(id) {
@@ -476,6 +633,7 @@ async function start() {
     sourceList = await api("sources");
     renderSources();
     await loadTracks();
+    await loadPlaylists();
     state = (await api("state")).channels;
     renderDecks();
   } catch (e) {

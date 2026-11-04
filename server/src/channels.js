@@ -15,6 +15,7 @@ function blank(id) {
     volume: id === "music" ? 0.8 : 0.6,
     loop: true,
     fade: 2000,        // Crossfade-Dauer in ms
+    playlist: null,    // { id, name, index, count, next, shuffle, repeat } während eine Playlist läuft
   };
 }
 
@@ -41,9 +42,11 @@ export class Channels {
     return (Date.now() - ch.startedAt) / 1000;
   }
 
-  play(id, track, { fade, position = 0 } = {}) {
+  play(id, track, { fade, position = 0, playlist = null, loop } = {}) {
     const ch = this.get(id);
     ch.track = track;
+    ch.playlist = playlist;
+    if (loop != null) ch.loop = !!loop;
     ch.playId = crypto.randomBytes(6).toString("base64url");
     ch.playing = true;
     ch.startedAt = Date.now() - position * 1000;
@@ -55,6 +58,7 @@ export class Channels {
   stop(id, { fade } = {}) {
     const ch = this.get(id);
     ch.track = null;
+    ch.playlist = null;
     ch.playId = null;
     ch.playing = false;
     ch.startedAt = null;
@@ -95,6 +99,14 @@ export class Channels {
     if (volume != null) ch.volume = clamp(+volume, 0, 1);
     if (loop != null) ch.loop = !!loop;
     if (fade != null) ch.fade = clamp(+fade, 0, 15000);
+    this.#emit();
+  }
+
+  /** Playlist-Anzeige aktualisieren (z. B. „nächster Titel“), ohne die Wiedergabe zu ändern. */
+  setPlaylistInfo(id, info) {
+    const ch = this.get(id);
+    if (JSON.stringify(ch.playlist) === JSON.stringify(info)) return;
+    ch.playlist = info;
     this.#emit();
   }
 

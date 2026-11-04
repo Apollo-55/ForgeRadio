@@ -36,7 +36,9 @@ Jede Quelle ist eine Datei (`server/src/sources/*.js` oder ohne Neubau in `/data
 ## Phasen
 
 1. ✅ Grundgerüst: Server, Bibliothek, beide Kanäle, Upload, Stream-Link, YouTube-Import mit Sofort-Play, Tabletop-Audio-Browser, Foundry-Modul (Wiedergabe, Sync, Crossfade, Lautstärke-Kopplung), Docker, Modul-Installation per Manifest-URL aus dem Container.
-2. (zurückgestellt) Komfort: Szenen-Presets („Kampf“ = Musik X + Ambience Y), Warteschlangen/Playlists mit Auto-Weiter, Tags & Filter.
+2. Komfort:
+   * ✅ Playlists mit automatischem Weiter (serverseitig, Crossfade), Zufall, Wiederholen, Sortieren per Drag & Drop
+   * (zurückgestellt) Szenen-Presets („Kampf“ = Musik X + Ambience Y)
 3. (zurückgestellt) Foundry-Integration: Presets an Szenen koppeln (Szenenwechsel → Preset), kleines „Jetzt läuft“-Overlay optional.
 4. ✅ Härtung: Sitzungs-Cookies statt Passwort im Browser, Passwort-Hash (scrypt), Login-Sperre und Rate-Limits, CSRF-Schutz, CSP, tägliche Bibliotheks-Backups und JSON-Export, `no-new-privileges`.
 5. ✅ Quellen als austauschbare Module (SOURCES.md).

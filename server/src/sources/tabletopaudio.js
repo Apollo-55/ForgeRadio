@@ -55,6 +55,9 @@ export default {
     const existing = ctx.findTrack((t) => t.url === url.href);
     if (existing) return existing;
     const tags = String(input.tags ?? "").split(",").map((s) => s.trim()).filter(Boolean).slice(0, 20);
-    return ctx.createTrack({ title: input.title || "Tabletop Audio", kind, url: url.href, tags });
+    const track = ctx.createTrack({ title: input.title || "Tabletop Audio", kind, url: url.href, tags });
+    // Länge im Hintergrund messen – braucht die Playlist zum automatischen Weiterschalten.
+    ctx.probeDuration(url.href).then((d) => d && ctx.updateTrack(track.id, { duration: d }));
+    return track;
   },
 };

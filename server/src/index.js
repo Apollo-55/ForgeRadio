@@ -15,6 +15,7 @@ import { transcode, activeImports } from "./importer.js";
 import { SourceRegistry } from "./sources/index.js";
 import { Auth, RateLimiter } from "./auth.js";
 import { startBackups } from "./backup.js";
+import { PlaylistStore, PlaylistPlayer } from "./playlists.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const execFileP = promisify(execFile);
@@ -59,10 +60,22 @@ const sources = new SourceRegistry({
   probeDuration,
   httpError,
   onTrackUpdated: (t) => channels.refreshTrack(t),
-  onTrackFailed: (id) => channels.dropTrack(id),
+  onTrackFailed: (id) => player.onTrackGone(id),
 });
 await sources.loadAll(SOURCES_DIR);
+const playlists = new PlaylistStore(DATA_DIR);
+const player = new PlaylistPlayer({ channels, library, store: playlists, playable: (t) => sources.playable(t) });
 startBackups({ dataDir: DATA_DIR, keep: +(env.BACKUP_KEEP || 14) });
+
+// Externe Tracks ohne bekannte Länge (z. B. ältere Tabletop-Audio-Einträge) im Hintergrund nachmessen –
+// ohne Länge kann eine Playlist nicht automatisch weiterschalten.
+(async () => {
+  for (const t of library.list()) {
+    if (t.duration || t.live || t.file || !t.url || t.status !== "ready") continue;
+    const d = await probeDuration(t.url);
+    if (d && library.get(t.id)) library.update(t.id, { duration: d });
+  }
+})();
 
 const kindOf = (k) => (k === "ambience" ? "ambience" : "music");
 
@@ -166,15 +179,17 @@ api.patch("/tracks/:id", (req, res) => {
 });
 
 api.delete("/tracks/:id", (req, res) => {
-  channels.dropTrack(req.params.id);
-  if (!library.remove(req.params.id)) throw httpError(404, "Track nicht gefunden");
+  if (!library.get(req.params.id)) throw httpError(404, "Track nicht gefunden");
+  player.onTrackGone(req.params.id);
+  playlists.removeTrack(req.params.id);
+  library.remove(req.params.id);
   res.json({ ok: true });
 });
 
 api.get("/backup", (_req, res) => {
   const day = new Date().toISOString().slice(0, 10);
   res.attachment(`foundry-radio-library-${day}.json`);
-  res.json({ version: 2, exportedAt: Date.now(), tracks: library.list() });
+  res.json({ version: 3, exportedAt: Date.now(), tracks: library.list(), playlists: playlists.list() });
 });
 
 // ---------- Quellen ----------
@@ -223,7 +238,8 @@ api.post("/sources/:id/add", upload.array("files", 50), async (req, res) => {
 
   const first = result.tracks[0];
   if (result.play && first && first.status !== "error") {
-    channels.play(first.kind, sources.playable(first));
+    const loop = player.release(first.kind);
+    channels.play(first.kind, sources.playable(first), { loop });
   }
   res.json(result.tracks);
 });
@@ -239,10 +255,19 @@ api.post("/channels/:ch/:action", (req, res) => {
       const t = library.get(body.trackId);
       if (!t) throw httpError(404, "Track nicht gefunden");
       if (t.status === "error") throw httpError(409, `Track defekt: ${t.error}`);
-      channels.play(ch, sources.playable(t), { fade: body.fade, position: +body.position || 0 });
+      const loop = player.release(ch);
+      channels.play(ch, sources.playable(t), { fade: body.fade, position: +body.position || 0, loop });
       break;
     }
-    case "stop": channels.stop(ch, { fade: body.fade }); break;
+    case "stop": {
+      const loop = player.release(ch);
+      channels.stop(ch, { fade: body.fade });
+      if (loop != null) channels.set(ch, { loop });
+      break;
+    }
+    case "playlist": player.start(ch, body.playlistId, { startTrackId: body.trackId, fade: body.fade }); break;
+    case "next": player.step(ch, 1); break;
+    case "prev": player.step(ch, -1); break;
     case "pause": channels.pause(ch); break;
     case "resume": channels.resume(ch); break;
     case "seek": channels.seek(ch, body.position); break;
@@ -250,6 +275,42 @@ api.post("/channels/:ch/:action", (req, res) => {
     default: throw httpError(404, "Unbekannte Aktion");
   }
   res.json(channels.snapshot());
+});
+
+// ---------- Playlists ----------
+
+api.get("/playlists", (_req, res) => res.json(playlists.list()));
+
+api.post("/playlists", (req, res) => {
+  res.json(playlists.create({ name: req.body?.name, kind: req.body?.kind }));
+});
+
+api.patch("/playlists/:id", (req, res) => {
+  const body = req.body ?? {};
+  if (Array.isArray(body.trackIds)) {
+    body.trackIds = [...new Set(body.trackIds.map(String))].filter((id) => library.get(id));
+  }
+  const p = playlists.update(req.params.id, body);
+  if (!p) throw httpError(404, "Playlist nicht gefunden");
+  res.json(p);
+});
+
+api.post("/playlists/:id/tracks", (req, res) => {
+  const p = playlists.get(req.params.id);
+  if (!p) throw httpError(404, "Playlist nicht gefunden");
+  const ids = [].concat(req.body?.trackIds ?? req.body?.trackId ?? []).map(String);
+  for (const id of ids) {
+    const t = library.get(id);
+    if (!t) throw httpError(404, "Track nicht gefunden");
+    if (t.live) throw httpError(400, `„${t.title}“ ist ein Live-Stream und hat kein Ende – passt nicht in eine Playlist`);
+  }
+  const fresh = ids.filter((id) => !p.trackIds.includes(id));
+  res.json(playlists.update(p.id, { trackIds: [...p.trackIds, ...fresh] }));
+});
+
+api.delete("/playlists/:id", (req, res) => {
+  if (!playlists.remove(req.params.id)) throw httpError(404, "Playlist nicht gefunden");
+  res.json({ ok: true });
 });
 
 app.use("/api", api);
@@ -340,6 +401,7 @@ function broadcast(msg) {
 
 channels.onChange((snap) => broadcast({ type: "state", ...snap }));
 library.onChange(() => broadcast({ type: "library" }));
+playlists.onChange(() => broadcast({ type: "playlists" }));
 
 wss.on("connection", (ws, req) => {
   ws.isAlive = true;

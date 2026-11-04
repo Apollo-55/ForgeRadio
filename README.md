@@ -79,6 +79,20 @@ Für dich als GM erscheint im Playlist-Tab ein Button **„Radio“** mit einem 
 * **Stream-Link:** direkte Audio-URLs oder Webradio-Streams (Icecast/Shoutcast). Webseiten-Links funktionieren nicht.
 * **Tabletop Audio:** Katalog durchsuchen, dann ▶ für sofort spielen oder „+“ für die Bibliothek.
 
+### Playlists
+
+* **Anlegen:** „+ Neue Playlist“ oder bei einem Track in der Bibliothek „+ Playlist“ → „Neue Playlist …“.
+* **Befüllen:** In der Bibliothek über „+ Playlist“. Ein ✓ zeigt, dass der Track schon drin ist.
+* **Sortieren:** Playlist aufklappen (▸), dann per Ziehen am ⋮⋮ oder mit ↑ ↓.
+* **Abspielen:** „▶ Musik“ oder „▶ Ambience“ startet die Playlist von vorn. ▶ bei einem einzelnen Eintrag startet ab dort.
+* **Steuern im Deck:** ⏮ ⏭ springen. ⏮ startet nach mehr als 5 Sekunden Laufzeit den aktuellen Titel neu. Das Deck zeigt auch, welcher Titel als Nächstes kommt.
+* **Optionen:** „Zufällige Reihenfolge“ und „Am Ende wiederholen“. Ohne Wiederholen hört die Musik nach dem letzten Titel auf.
+* Den **Wechsel zum nächsten Titel steuert der Server**, mit der eingestellten Fade-Zeit als Überblendung. Das funktioniert auch, wenn die Web-App geschlossen ist.
+* **Loop im Deck** hält die Playlist beim aktuellen Titel an, er wiederholt sich dann. Loop aus, und es geht weiter.
+* Spielst du einen einzelnen Track aus der Bibliothek, endet der Playlist-Modus auf diesem Kanal.
+* Du kannst eine laufende Playlist bearbeiten (sortieren, Tracks hinzufügen oder entfernen); das wirkt sofort.
+* **Live-Streams** haben kein Ende und können deshalb nicht in Playlists.
+
 Bei jedem Track wählst du „▶ Musik“ oder „▶ Ambience“. Läuft auf dem Kanal schon etwas, wird mit der eingestellten Fade-Zeit übergeblendet.
 
 ## Sicherheit
@@ -96,7 +110,7 @@ Bei jedem Track wählst du „▶ Musik“ oder „▶ Ambience“. Läuft auf d
 ## Backups
 
 * Die Bibliothek (`library.json`) wird täglich nach `./data/backups/` gesichert. Die letzten 14 Tage bleiben erhalten (`BACKUP_KEEP`).
-* Der Button **„Backup“** in der Web-App lädt die aktuelle Bibliothek als JSON herunter.
+* Der Button **„Backup“** in der Web-App lädt die aktuelle Bibliothek samt Playlists als JSON herunter. Die Playlists selbst liegen in `./data/playlists.json`.
 * Die **Audiodateien** liegen in `./data/media`. Sichere den ganzen `./data`-Ordner mit deinem normalen Server-Backup, z. B.:
   ```bash
   tar czf foundry-radio-$(date +%F).tar.gz data
