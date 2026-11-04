@@ -1,31 +1,27 @@
 // Foundry Radio – Web-UI (ohne Build-Schritt).
+// Die „Hinzufügen“-Tabs werden aus den Quell-Modulen des Servers erzeugt (GET api/sources).
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 
-const store = {
-  get(k) { try { return localStorage.getItem(k); } catch { return null; } },
-  set(k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch {} },
-};
-
-let password = store.get("fr-pass");
 let tracks = [];
 let state = null;          // { music: {...}, ambience: {...} }
 let clockOffset = 0;       // serverZeit - lokaleZeit
-let ttaCatalog = null;
-
-const SOURCE_LABEL = { upload: "Datei", stream: "Stream", youtube: "YouTube", tabletopaudio: "Tabletop Audio" };
+let sourceList = [];
+const sourceLabel = (id) => sourceList.find((s) => s.id === id)?.label ?? id;
 const CHANNEL_LABEL = { music: "Musik", ambience: "Ambience" };
+const HEADERS = { "X-Requested-With": "foundry-radio" };
 
 /* ---------------- API ---------------- */
 
 async function api(path, { method = "GET", body } = {}) {
   const res = await fetch(`api/${path}`, {
     method,
-    headers: { Authorization: `Bearer ${password}`, ...(body ? { "Content-Type": "application/json" } : {}) },
+    credentials: "same-origin",
+    headers: { ...HEADERS, ...(body ? { "Content-Type": "application/json" } : {}) },
     body: body ? JSON.stringify(body) : undefined,
   });
-  if (res.status === 401) { logout(); throw new Error("Bitte erneut anmelden"); }
   const data = await res.json().catch(() => ({}));
+  if (res.status === 401 && path !== "login") { showLogin(); throw new Error("Bitte erneut anmelden"); }
   if (!res.ok) throw new Error(data.error || `Fehler ${res.status}`);
   return data;
 }
@@ -43,31 +39,42 @@ const run = (fn) => async (...args) => {
   try { await fn(...args); } catch (e) { toast(e.message, true); }
 };
 
+function esc(s) {
+  return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+}
+
 /* ---------------- Login ---------------- */
+
+function showLogin() {
+  $("#app").hidden = true;
+  $("#login").hidden = false;
+  $("#login-password").focus();
+}
 
 $("#login-form").addEventListener("submit", async (e) => {
   e.preventDefault();
-  const pw = $("#login-password").value;
-  const res = await fetch("api/login", {
-    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ password: pw }),
-  });
-  if (!res.ok) {
-    $("#login-error").textContent = "Falsches Passwort";
-    $("#login-error").hidden = false;
+  const err = $("#login-error");
+  try {
+    await api("login", { method: "POST", body: { password: $("#login-password").value } });
+  } catch (ex) {
+    err.textContent = ex.message;
+    err.hidden = false;
     return;
   }
-  password = pw;
-  store.set("fr-pass", pw);
+  err.hidden = true;
+  $("#login-password").value = "";
   start();
 });
 
-function logout() {
-  password = null;
-  store.set("fr-pass", null);
-  $("#app").hidden = true;
-  $("#login").hidden = false;
-}
-$("#logout").addEventListener("click", logout);
+$("#logout").addEventListener("click", run(async () => {
+  await api("logout", { method: "POST" });
+  showLogin();
+}));
+$("#logout-all").addEventListener("click", run(async () => {
+  if (!confirm("Alle angemeldeten Geräte (auch dieses) abmelden?")) return;
+  await api("sessions/revoke-all", { method: "POST" });
+  showLogin();
+}));
 
 /* ---------------- WebSocket ---------------- */
 
@@ -87,15 +94,14 @@ function connectWs() {
   ws.onmessage = (ev) => {
     const msg = JSON.parse(ev.data);
     if (msg.type === "state") {
-      clockOffset = msg.serverTime - Date.now();
+      if (!clockOffset) clockOffset = msg.serverTime - Date.now();
       state = msg.channels;
       renderDecks();
       renderTracks();
     } else if (msg.type === "pong") {
-      const t1 = Date.now();
-      clockOffset = msg.server - (msg.t0 + t1) / 2;
-    } else if (msg.type === "library") {
-      loadTracks();
+      clockOffset = msg.server - (msg.t0 + Date.now()) / 2;
+    } else if (msg.type === "library" && !$("#app").hidden) {
+      loadTracks().catch(() => {});
     }
   };
 }
@@ -168,7 +174,7 @@ function renderDecks() {
     title.textContent = c.track ? c.track.title : "Stille";
     title.classList.toggle("muted", !c.track);
     $(".now .sub", deckEl).textContent = c.track
-      ? `${SOURCE_LABEL[c.track.source] ?? ""}${c.track.live ? " · live" : ""}${c.playing ? "" : " · pausiert"}`
+      ? `${sourceLabel(c.track.source)}${c.track.live ? " · live" : ""}${c.playing ? "" : " · pausiert"}`
       : "";
     $(".progress", deckEl).classList.toggle("live", !!c.track?.live);
     $(".dur", deckEl).textContent = c.track?.live ? "live" : fmt(c.track?.duration);
@@ -229,7 +235,7 @@ function renderTracks() {
         <div class="name">${esc(t.title)}</div>
         <div class="info">
           <span class="badge ${t.kind}">${CHANNEL_LABEL[t.kind]}</span>
-          <span>${SOURCE_LABEL[t.source]}</span>
+          <span>${esc(sourceLabel(t.source))}</span>
           ${t.duration ? `<span>${fmt(t.duration)}</span>` : ""}
           ${t.tags.map((g) => `<span class="badge">${esc(g)}</span>`).join("")}
           ${status}
@@ -263,130 +269,220 @@ function renderTracks() {
   }));
 }
 
-function esc(s) {
-  return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-}
-
 $("#search").addEventListener("input", renderTracks);
 $("#filter").addEventListener("change", renderTracks);
 
-/* ---------------- Hinzufügen ---------------- */
+/* ---------------- Quellen (Hinzufügen-Tabs) ---------------- */
 
-for (const tab of $$(".tabs button")) {
-  tab.addEventListener("click", () => {
-    for (const t of $$(".tabs button")) t.classList.toggle("active", t === tab);
-    for (const p of $$(".tab-panel")) p.hidden = p.dataset.panel !== tab.dataset.tab;
-    if (tab.dataset.tab === "tta") loadTta();
+const KIND_SELECT = `<select name="kind" title="Vorgeschlagener Kanal"><option value="music">Musik</option><option value="ambience">Ambience</option></select>`;
+
+function renderSources() {
+  const tabs = $("#source-tabs");
+  const panels = $("#source-panels");
+  tabs.replaceChildren();
+  panels.replaceChildren();
+
+  sourceList.forEach((src, i) => {
+    const tab = document.createElement("button");
+    tab.type = "button";
+    tab.role = "tab";
+    tab.textContent = src.label;
+    tab.dataset.tab = src.id;
+    tabs.append(tab);
+
+    const panel = src.fields.length || !src.browsable ? buildForm(src) : document.createElement("div");
+    panel.classList.add("tab-panel");
+    panel.dataset.panel = src.id;
+    if (src.browsable) panel.append(buildBrowser(src));
+    const hint = document.createElement("p");
+    hint.className = "hint";
+    hint.textContent = src.description;
+    if (src.credit) hint.insertAdjacentHTML("beforeend", ` ${src.credit}`); // vom Server-Modul, vertrauenswürdig
+    if (src.description || src.credit) panel.append(hint);
+    panels.append(panel);
+
+    tab.onclick = () => selectTab(src.id);
+    if (i === 0) selectTab(src.id);
   });
 }
 
-// YouTube
-$('[data-panel="youtube"]').addEventListener("submit", run(async (e) => {
-  e.preventDefault();
-  const f = e.target;
-  const mode = e.submitter?.value;
-  const kind = f.kind.value;
-  await api("tracks/youtube", { method: "POST", body: { url: f.url.value, kind, playOn: mode === "play" ? kind : undefined } });
-  f.url.value = "";
-  toast(mode === "play" ? "Import läuft – spielt gleich." : "Import gestartet.");
-}));
-
-// Stream
-$('[data-panel="stream"]').addEventListener("submit", run(async (e) => {
-  e.preventDefault();
-  const f = e.target;
-  await api("tracks/stream", { method: "POST", body: { url: f.url.value, title: f.title.value, kind: f.kind.value } });
-  f.reset();
-  toast("Stream hinzugefügt.");
-}));
-
-// Upload
-const drop = $("#drop");
-drop.addEventListener("dragover", (e) => { e.preventDefault(); drop.classList.add("over"); });
-drop.addEventListener("dragleave", () => drop.classList.remove("over"));
-drop.addEventListener("drop", (e) => {
-  e.preventDefault();
-  drop.classList.remove("over");
-  $('input[type="file"]', drop).files = e.dataTransfer.files;
-});
-
-$('[data-panel="upload"]').addEventListener("submit", (e) => {
-  e.preventDefault();
-  const f = e.target;
-  const fd = new FormData();
-  fd.append("kind", f.kind.value);
-  for (const file of f.files.files) fd.append("files", file);
-  const bar = $("#upload-progress");
-  bar.hidden = false;
-  bar.value = 0;
-
-  const xhr = new XMLHttpRequest();
-  xhr.open("POST", "api/tracks/upload");
-  xhr.setRequestHeader("Authorization", `Bearer ${password}`);
-  xhr.upload.onprogress = (ev) => { if (ev.lengthComputable) bar.value = ev.loaded / ev.total; };
-  xhr.onload = () => {
-    bar.hidden = true;
-    let data = {};
-    try { data = JSON.parse(xhr.responseText); } catch {}
-    if (xhr.status >= 400) return toast(data.error || `Upload fehlgeschlagen (${xhr.status})`, true);
-    f.reset();
-    toast(`${data.length} Datei(en) hochgeladen.`);
-  };
-  xhr.onerror = () => { bar.hidden = true; toast("Upload fehlgeschlagen", true); };
-  xhr.send(fd);
-});
-
-// Tabletop Audio
-async function loadTta() {
-  if (ttaCatalog) return renderTta();
-  try {
-    ttaCatalog = await api("tabletopaudio");
-    renderTta();
-  } catch (e) {
-    $("#tta-list").innerHTML = `<li class="err">Katalog nicht erreichbar: ${esc(e.message)}</li>`;
-  }
+function selectTab(id) {
+  for (const t of $$("#source-tabs button")) t.classList.toggle("active", t.dataset.tab === id);
+  for (const p of $$("#source-panels .tab-panel")) p.hidden = p.dataset.panel !== id;
+  const panel = $(`#source-panels [data-panel="${id}"]`);
+  panel?.dispatchEvent(new Event("shown"));
 }
 
-function renderTta() {
-  const q = $("#tta-search").value.trim().toLowerCase();
-  const list = ttaCatalog.filter((t) => !q ||
-    [t.title, t.genre, t.description, ...t.tags].join(" ").toLowerCase().includes(q)).slice(0, 100);
-  const inLib = new Set(tracks.filter((t) => t.source === "tabletopaudio").map((t) => t.url));
-  $("#tta-list").replaceChildren(...list.map((t) => {
+function buildForm(src) {
+  const form = document.createElement("form");
+  const hasFile = src.fields.some((f) => f.type === "file");
+
+  for (const f of src.fields) {
+    let el;
+    if (f.type === "file") {
+      el = document.createElement("label");
+      el.className = "drop";
+      el.innerHTML = `<input type="file" name="${esc(f.name)}" ${f.multiple ? "multiple" : ""} accept="${esc(f.accept ?? "")}" ${f.required ? "required" : ""}>`;
+      const input = $("input", el);
+      el.addEventListener("dragover", (e) => { e.preventDefault(); el.classList.add("over"); });
+      el.addEventListener("dragleave", () => el.classList.remove("over"));
+      el.addEventListener("drop", (e) => { e.preventDefault(); el.classList.remove("over"); input.files = e.dataTransfer.files; });
+    } else if (f.type === "select") {
+      el = document.createElement("select");
+      el.name = f.name;
+      el.title = f.label ?? f.name;
+      for (const o of f.options ?? []) el.add(new Option(o.label ?? o.value, o.value));
+    } else if (f.type === "textarea") {
+      el = document.createElement("textarea");
+      el.name = f.name;
+      el.placeholder = f.placeholder ?? f.label ?? "";
+      el.required = !!f.required;
+    } else {
+      el = document.createElement("input");
+      el.type = f.type;
+      el.name = f.name;
+      el.placeholder = f.placeholder ?? f.label ?? "";
+      el.required = !!f.required;
+      el.setAttribute("aria-label", f.label ?? f.name);
+    }
+    form.append(el);
+  }
+
+  form.insertAdjacentHTML("beforeend", KIND_SELECT);
+  for (const a of src.actions) {
+    const b = document.createElement("button");
+    b.type = "submit";
+    b.value = a.id;
+    b.textContent = a.label;
+    if (a.primary) b.className = "primary";
+    form.append(b);
+  }
+  const bar = document.createElement("progress");
+  bar.max = 1;
+  bar.hidden = true;
+  form.append(bar);
+
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const action = e.submitter?.value ?? src.actions[0]?.id;
+    const fd = new FormData(form);
+    fd.set("action", action);
+    const buttons = $$("button", form);
+    buttons.forEach((b) => (b.disabled = true));
+    try {
+      const added = await sendForm(`api/sources/${src.id}/add`, fd, hasFile ? bar : null);
+      form.reset();
+      const n = added.length;
+      toast(src.actions.find((a) => a.id === action)?.play ? "Läuft gleich bei allen." : `${n} Track${n === 1 ? "" : "s"} hinzugefügt.`);
+    } catch (ex) {
+      toast(ex.message, true);
+    } finally {
+      buttons.forEach((b) => (b.disabled = false));
+      bar.hidden = true;
+    }
+  });
+  return form;
+}
+
+/** multipart-Upload mit Fortschrittsanzeige (XHR, weil fetch keinen Upload-Fortschritt kennt). */
+function sendForm(url, formData, bar) {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", url);
+    xhr.setRequestHeader("X-Requested-With", "foundry-radio");
+    if (bar) {
+      bar.hidden = false;
+      bar.value = 0;
+      xhr.upload.onprogress = (ev) => { if (ev.lengthComputable) bar.value = ev.loaded / ev.total; };
+    }
+    xhr.onload = () => {
+      let data = {};
+      try { data = JSON.parse(xhr.responseText); } catch {}
+      if (xhr.status === 401) { showLogin(); return reject(new Error("Bitte erneut anmelden")); }
+      if (xhr.status >= 400) return reject(new Error(data.error || `Fehler ${xhr.status}`));
+      resolve(data);
+    };
+    xhr.onerror = () => reject(new Error("Verbindung fehlgeschlagen"));
+    xhr.send(formData);
+  });
+}
+
+function buildBrowser(src) {
+  const wrap = document.createElement("div");
+  wrap.className = "browser";
+  wrap.innerHTML = `
+    <input type="search" placeholder="${esc(src.label)} durchsuchen …">
+    <ul class="browse-list"><li class="muted">Wird geladen …</li></ul>`;
+  const input = $("input", wrap);
+  const list = $("ul", wrap);
+  let loaded = false;
+  let timer;
+
+  const load = run(async () => {
+    try {
+      const items = await api(`sources/${src.id}/browse?q=${encodeURIComponent(input.value)}`);
+      loaded = true;
+      renderBrowse(src, list, items);
+    } catch (e) {
+      list.innerHTML = `<li class="err">Nicht erreichbar: ${esc(e.message)}</li>`;
+    }
+  });
+  input.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(load, 250); });
+  // Erst laden, wenn der Tab geöffnet wird.
+  queueMicrotask(() => wrap.closest(".tab-panel")?.addEventListener("shown", () => { if (!loaded) load(); }));
+  return wrap;
+}
+
+function renderBrowse(src, list, items) {
+  if (!items.length) { list.innerHTML = `<li class="muted">Nichts gefunden.</li>`; return; }
+  const add = (item, action) => {
+    const fd = new FormData();
+    for (const [k, v] of Object.entries(item.input ?? {})) fd.set(k, v);
+    fd.set("kind", item.kind ?? "music");
+    fd.set("action", action);
+    return sendForm(`api/sources/${src.id}/add`, fd, null);
+  };
+  list.replaceChildren(...items.map((item) => {
     const li = document.createElement("li");
     li.innerHTML = `
-      ${t.image ? `<img src="${esc(t.image)}" alt="" loading="lazy">` : ""}
-      <div class="meta"><div>${esc(t.title)}</div><div>${esc([t.type, t.genre].filter(Boolean).join(" · "))} ${esc(t.description)}</div></div>
-      <button class="small" data-add>${inLib.has(t.url) ? "✓ In Bibliothek" : "+ Hinzufügen"}</button>
-      <button class="small play-a" data-play title="Hinzufügen und auf Ambience spielen">▶</button>`;
-    const kind = /music/i.test(t.type) ? "music" : "ambience";
-    const add = () => api("tracks/tabletopaudio", { method: "POST", body: { url: t.url, title: t.title, kind, tags: t.tags } });
-    $("[data-add]", li).onclick = run(async (e) => { await add(); e.target.textContent = "✓ In Bibliothek"; });
+      ${item.image ? `<img src="${esc(item.image)}" alt="" loading="lazy">` : ""}
+      <div class="meta"><div>${esc(item.title)}</div><div>${esc(item.subtitle ?? "")}</div></div>
+      <button class="small" data-add>+ Hinzufügen</button>
+      <button class="small ${item.kind === "ambience" ? "play-a" : "play-m"}" data-play title="Hinzufügen und auf ${CHANNEL_LABEL[item.kind ?? "music"]} spielen">▶</button>`;
+    $("[data-add]", li).onclick = run(async (e) => {
+      await add(item, "add");
+      e.target.textContent = "✓ In Bibliothek";
+    });
     $("[data-play]", li).onclick = run(async () => {
-      const track = await add();
-      await api(`channels/${kind}/play`, { method: "POST", body: { trackId: track.id } });
+      const [track] = await add(item, "add");
+      await api(`channels/${item.kind ?? "music"}/play`, { method: "POST", body: { trackId: track.id } });
     });
     return li;
   }));
-  if (!list.length) $("#tta-list").innerHTML = `<li class="muted">Nichts gefunden.</li>`;
 }
-$("#tta-search").addEventListener("input", () => ttaCatalog && renderTta());
 
 /* ---------------- Start ---------------- */
 
 async function start() {
+  try {
+    await api("session");
+  } catch {
+    showLogin();
+    return;
+  }
   $("#login").hidden = true;
   $("#app").hidden = false;
   try {
+    sourceList = await api("sources");
+    renderSources();
     await loadTracks();
     state = (await api("state")).channels;
     renderDecks();
   } catch (e) {
-    if (!password) return;
     toast(e.message, true);
   }
   if (!ws) connectWs();
 }
 
 for (const d of $$(".deck")) buildDeck(d);
-if (password) start(); else $("#login").hidden = false;
+start();

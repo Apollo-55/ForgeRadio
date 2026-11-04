@@ -2,7 +2,6 @@ import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
-import crypto from "node:crypto";
 import { execFile, spawn } from "node:child_process";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
@@ -11,57 +10,38 @@ import multer from "multer";
 import { WebSocketServer } from "ws";
 
 import { Library } from "./library.js";
-import { Channels, CHANNEL_IDS } from "./channels.js";
-import { isYoutubeUrl, fetchInfo, startImport, activeImports } from "./youtube.js";
-import { getCatalog } from "./tabletopaudio.js";
+import { Channels } from "./channels.js";
+import { transcode, activeImports } from "./importer.js";
+import { SourceRegistry } from "./sources/index.js";
+import { Auth, RateLimiter } from "./auth.js";
+import { startBackups } from "./backup.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const execFileP = promisify(execFile);
 
-const PORT = +(process.env.PORT || 3000);
-const DATA_DIR = process.env.DATA_DIR || path.resolve(__dirname, "../../data");
-const MODULE_DIR = process.env.MODULE_DIR || path.resolve(__dirname, "../../module");
-const PUBLIC_URL = (process.env.PUBLIC_URL || "").replace(/\/+$/, "");
-const PASSWORD = process.env.RADIO_PASSWORD || "";
-const MAX_UPLOAD_MB = +(process.env.MAX_UPLOAD_MB || 300);
+const env = process.env;
+const PORT = +(env.PORT || 3000);
+const DATA_DIR = env.DATA_DIR || path.resolve(__dirname, "../../data");
+const MODULE_DIR = env.MODULE_DIR || path.resolve(__dirname, "../../module");
+const SOURCES_DIR = env.SOURCES_DIR || path.join(DATA_DIR, "sources");
+const PUBLIC_URL = (env.PUBLIC_URL || "").replace(/\/+$/, "");
+const MAX_UPLOAD_MB = +(env.MAX_UPLOAD_MB || 300);
+const TRUST_PROXY = env.TRUST_PROXY || "loopback, linklocal, uniquelocal";
 
-if (!PASSWORD) {
-  console.error("RADIO_PASSWORD ist nicht gesetzt – Abbruch.");
+// ---------- Kern ----------
+
+let auth;
+try {
+  auth = new Auth({ dataDir: DATA_DIR, password: env.RADIO_PASSWORD, passwordHash: env.RADIO_PASSWORD_HASH });
+} catch (err) {
+  console.error(err.message + " – Abbruch.");
   process.exit(1);
 }
 
 const library = new Library(DATA_DIR);
 const channels = new Channels();
 
-// ---------- Hilfsfunktionen ----------
-
 const httpError = (status, message) => Object.assign(new Error(message), { status });
-
-function checkPassword(given) {
-  const a = crypto.createHash("sha256").update(String(given ?? "")).digest();
-  const b = crypto.createHash("sha256").update(PASSWORD).digest();
-  return crypto.timingSafeEqual(a, b);
-}
-
-function requireAuth(req, _res, next) {
-  const h = req.get("authorization") || "";
-  const token = h.startsWith("Bearer ") ? h.slice(7) : null;
-  if (!checkPassword(token)) return next(httpError(401, "Nicht angemeldet"));
-  next();
-}
-
-/** Was die Clients über einen Track wissen müssen. */
-function playable(track) {
-  const local = !!track.file || track.status === "importing";
-  return {
-    id: track.id,
-    title: track.title,
-    source: track.source,
-    url: local ? `/media/${track.id}` : track.url,
-    live: track.source === "stream" || track.status === "importing",
-    duration: track.duration,
-  };
-}
 
 async function probeDuration(file) {
   try {
@@ -73,121 +53,105 @@ async function probeDuration(file) {
   } catch { return null; }
 }
 
-function validHttpUrl(u) {
-  try { const x = new URL(u); return x.protocol === "http:" || x.protocol === "https:"; }
-  catch { return false; }
-}
+const sources = new SourceRegistry({
+  library,
+  transcode,
+  probeDuration,
+  httpError,
+  onTrackUpdated: (t) => channels.refreshTrack(t),
+  onTrackFailed: (id) => channels.dropTrack(id),
+});
+await sources.loadAll(SOURCES_DIR);
+startBackups({ dataDir: DATA_DIR, keep: +(env.BACKUP_KEEP || 14) });
 
-const KINDS = new Set(["music", "ambience"]);
-const kindOf = (k) => (KINDS.has(k) ? k : "music");
+const kindOf = (k) => (k === "ambience" ? "ambience" : "music");
 
-// ---------- App ----------
+// ---------- App & Sicherheits-Header ----------
 
 const app = express();
 app.disable("x-powered-by");
-app.set("trust proxy", true);
+app.set("trust proxy", TRUST_PROXY);
+
+app.use((_req, res, next) => {
+  res.set({
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "same-origin",
+    "Cross-Origin-Opener-Policy": "same-origin",
+  });
+  next();
+});
+
+const UI_CSP = [
+  "default-src 'self'",
+  "script-src 'self'",
+  "style-src 'self'",
+  "img-src 'self' data: https:",
+  "connect-src 'self' ws: wss:",
+  "frame-ancestors 'none'",
+  "base-uri 'none'",
+  "form-action 'self'",
+].join("; ");
+
 app.use(express.json({ limit: "100kb" }));
+
+// ---------- Anmeldung ----------
 
 app.get("/api/health", (_req, res) => res.json({ ok: true }));
 
-app.post("/api/login", (req, res) => {
-  if (!checkPassword(req.body?.password)) throw httpError(401, "Falsches Passwort");
+// Gegen CSRF: Cookies sind SameSite=Strict, zusätzlich müssen ändernde Anfragen
+// diesen Header tragen (kann ein fremdes Formular nicht setzen).
+function requireAppHeader(req, _res, next) {
+  if (req.method !== "GET" && req.method !== "HEAD" && req.get("x-requested-with") !== "foundry-radio") {
+    return next(httpError(403, "Fehlender Header X-Requested-With"));
+  }
+  next();
+}
+
+app.post("/api/login", requireAppHeader, (req, res) => {
+  const key = req.ip;
+  if (!auth.loginLimiter.take(key)) {
+    res.set("Retry-After", String(auth.loginLimiter.retryAfter(key)));
+    throw httpError(429, `Zu viele Versuche – bitte in ${Math.ceil(auth.loginLimiter.retryAfter(key) / 60)} min erneut.`);
+  }
+  if (!auth.verifyPassword(req.body?.password)) {
+    console.warn(`[auth] fehlgeschlagener Login von ${req.ip}`);
+    throw httpError(401, "Falsches Passwort");
+  }
+  auth.loginLimiter.reset(key);
+  const token = auth.createSession({ ip: req.ip, ua: String(req.get("user-agent") || "").slice(0, 200) });
+  auth.setCookie(req, res, token);
   res.json({ ok: true });
 });
 
+app.post("/api/logout", requireAppHeader, (req, res) => {
+  auth.revoke(Auth.tokenFrom(req));
+  auth.clearCookie(res);
+  res.json({ ok: true });
+});
+
+const apiLimiter = new RateLimiter({ limit: 600, windowMs: 60_000 });
+
 const api = express.Router();
-api.use(requireAuth);
+api.use(requireAppHeader);
+api.use((req, _res, next) => {
+  const token = Auth.tokenFrom(req);
+  if (!auth.check(token)) return next(httpError(401, "Nicht angemeldet"));
+  if (!apiLimiter.take(token)) return next(httpError(429, "Zu viele Anfragen"));
+  next();
+});
+
+api.get("/session", (_req, res) => res.json({ ok: true }));
+
+api.post("/sessions/revoke-all", (_req, res) => {
+  auth.revokeAll();
+  auth.clearCookie(res);
+  res.json({ ok: true });
+});
+
+// ---------- Bibliothek ----------
 
 api.get("/state", (_req, res) => res.json(channels.snapshot()));
 api.get("/tracks", (_req, res) => res.json(library.list()));
-
-// --- Upload ---
-const upload = multer({
-  storage: multer.diskStorage({
-    destination: library.mediaDir,
-    filename: (_req, file, cb) => {
-      const ext = (path.extname(file.originalname) || ".mp3").toLowerCase().replace(/[^.a-z0-9]/g, "");
-      cb(null, Library.newId() + ext);
-    },
-  }),
-  limits: { fileSize: MAX_UPLOAD_MB * 1024 * 1024 },
-  fileFilter: (_req, file, cb) => {
-    const ok = /^audio\//.test(file.mimetype) || /\.(mp3|ogg|oga|opus|wav|flac|m4a|aac|webm)$/i.test(file.originalname);
-    cb(ok ? null : httpError(400, `Keine Audiodatei: ${file.originalname}`), ok);
-  },
-});
-
-api.post("/tracks/upload", upload.array("files", 50), async (req, res) => {
-  const added = [];
-  for (const f of req.files ?? []) {
-    const original = Buffer.from(f.originalname, "latin1").toString("utf8");
-    const title = original.replace(/\.[^.]+$/, "").replace(/[_]+/g, " ").trim();
-    const duration = await probeDuration(f.path);
-    added.push(library.add({
-      source: "upload", title, file: f.filename, duration, kind: kindOf(req.body.kind),
-    }));
-  }
-  res.json(added);
-});
-
-// --- Stream-Link ---
-api.post("/tracks/stream", (req, res) => {
-  const { url, title, kind } = req.body ?? {};
-  if (!validHttpUrl(url)) throw httpError(400, "Ungültige URL");
-  if (isYoutubeUrl(url)) throw httpError(400, "YouTube-Links bitte über „YouTube importieren“ hinzufügen");
-  res.json(library.add({ source: "stream", url, title: title || new URL(url).hostname, kind: kindOf(kind) }));
-});
-
-// --- Tabletop Audio ---
-api.get("/tabletopaudio", async (_req, res) => res.json(await getCatalog()));
-
-api.post("/tracks/tabletopaudio", (req, res) => {
-  const { url, title, kind, tags } = req.body ?? {};
-  if (!validHttpUrl(url)) throw httpError(400, "Ungültige URL");
-  const existing = library.list().find((t) => t.source === "tabletopaudio" && t.url === url);
-  if (existing) return res.json(existing);
-  res.json(library.add({
-    source: "tabletopaudio", url, title, kind: kindOf(kind),
-    tags: Array.isArray(tags) ? tags.slice(0, 20).map(String) : [],
-  }));
-});
-
-// --- YouTube ---
-api.post("/tracks/youtube", (req, res) => {
-  const { url, kind, playOn } = req.body ?? {};
-  if (!isYoutubeUrl(url)) throw httpError(400, "Kein YouTube-Link");
-
-  const track = library.add({
-    source: "youtube", origin: url, title: "YouTube-Import …", status: "importing", kind: kindOf(kind),
-  });
-
-  fetchInfo(url).then((info) => {
-    if (!info || !library.get(track.id)) return;
-    library.update(track.id, { title: info.title, duration: info.duration });
-    for (const id of CHANNEL_IDS) {
-      const ch = channels.state[id];
-      if (ch.track?.id === track.id) ch.track.title = info.title, channels.set(id, {});
-    }
-  });
-
-  startImport({
-    id: track.id, url, mediaDir: library.mediaDir,
-    onDone: async (err, result) => {
-      if (!library.get(track.id)) return; // inzwischen gelöscht
-      if (err) {
-        console.warn(`[youtube] ${url}: ${err.message}`);
-        library.update(track.id, { status: "error", error: err.message });
-        channels.dropTrack(track.id);
-        return;
-      }
-      const duration = await probeDuration(path.join(library.mediaDir, result.file));
-      library.update(track.id, { status: "ready", file: result.file, ...(duration ? { duration } : {}) });
-    },
-  });
-
-  if (CHANNEL_IDS.includes(playOn)) channels.play(playOn, playable(track));
-  res.json(track);
-});
 
 api.patch("/tracks/:id", (req, res) => {
   const { title, kind, tags } = req.body ?? {};
@@ -197,6 +161,7 @@ api.patch("/tracks/:id", (req, res) => {
   if (Array.isArray(tags)) patch.tags = tags.slice(0, 20).map((t) => String(t).slice(0, 40));
   const t = library.update(req.params.id, patch);
   if (!t) throw httpError(404, "Track nicht gefunden");
+  channels.refreshTrack(t);
   res.json(t);
 });
 
@@ -206,7 +171,65 @@ api.delete("/tracks/:id", (req, res) => {
   res.json({ ok: true });
 });
 
-// --- Kanäle ---
+api.get("/backup", (_req, res) => {
+  const day = new Date().toISOString().slice(0, 10);
+  res.attachment(`foundry-radio-library-${day}.json`);
+  res.json({ version: 2, exportedAt: Date.now(), tracks: library.list() });
+});
+
+// ---------- Quellen ----------
+
+api.get("/sources", (_req, res) => res.json(sources.describe()));
+
+api.get("/sources/:id/browse", async (req, res) => {
+  res.json(await sources.browse(req.params.id, req.query.q));
+});
+
+const upload = multer({
+  storage: multer.diskStorage({
+    destination: library.mediaDir,
+    filename: (_req, file, cb) => {
+      const ext = (path.extname(file.originalname) || ".mp3").toLowerCase().replace(/[^.a-z0-9]/g, "");
+      cb(null, Library.newId() + ext);
+    },
+  }),
+  limits: { fileSize: MAX_UPLOAD_MB * 1024 * 1024, files: 50, fields: 30 },
+  fileFilter: (req, file, cb) => {
+    // Nur Quellen mit Datei-Feld dürfen Dateien annehmen.
+    const src = sources.sources.get(req.params.id)?.src;
+    if (!src?.fields?.some((f) => f.type === "file")) return cb(httpError(400, "Diese Quelle nimmt keine Dateien an"));
+    const ok = /^audio\//.test(file.mimetype) || /\.(mp3|ogg|oga|opus|wav|flac|m4a|aac|webm)$/i.test(file.originalname);
+    cb(ok ? null : httpError(400, `Keine Audiodatei: ${file.originalname}`), ok);
+  },
+});
+
+api.post("/sources/:id/add", upload.array("files", 50), async (req, res) => {
+  const files = (req.files ?? []).map((f) => ({
+    ...f,
+    originalname: Buffer.from(f.originalname, "latin1").toString("utf8"),
+  }));
+  const { action, kind, ...input } = req.body ?? {};
+  for (const k of Object.keys(input)) input[k] = String(input[k]).slice(0, 4000);
+
+  let result;
+  try {
+    result = await sources.add(req.params.id, { input, files, kind: kindOf(kind), action });
+  } catch (err) {
+    // Hochgeladene Dateien, die keiner übernommen hat, wieder löschen.
+    const used = new Set(library.list().map((t) => t.file));
+    for (const f of files) if (!used.has(f.filename)) fs.rm(f.path, { force: true }, () => {});
+    throw err;
+  }
+
+  const first = result.tracks[0];
+  if (result.play && first && first.status !== "error") {
+    channels.play(first.kind, sources.playable(first));
+  }
+  res.json(result.tracks);
+});
+
+// ---------- Kanäle ----------
+
 api.post("/channels/:ch/:action", (req, res) => {
   const { ch, action } = req.params;
   const body = req.body ?? {};
@@ -216,7 +239,7 @@ api.post("/channels/:ch/:action", (req, res) => {
       const t = library.get(body.trackId);
       if (!t) throw httpError(404, "Track nicht gefunden");
       if (t.status === "error") throw httpError(409, `Track defekt: ${t.error}`);
-      channels.play(ch, playable(t), { fade: body.fade, position: +body.position || 0 });
+      channels.play(ch, sources.playable(t), { fade: body.fade, position: +body.position || 0 });
       break;
     }
     case "stop": channels.stop(ch, { fade: body.fade }); break;
@@ -231,17 +254,17 @@ api.post("/channels/:ch/:action", (req, res) => {
 
 app.use("/api", api);
 
-// ---------- Medien (öffentlich, IDs sind nicht erratbar) ----------
+// ---------- Medien (öffentlich lesbar, IDs sind nicht erratbar) ----------
 
 app.get("/media/:id", (req, res, next) => {
   const t = library.get(req.params.id);
   if (!t) return next(httpError(404, "Nicht gefunden"));
   res.set("Access-Control-Allow-Origin", "*");
 
-  const imp = activeImports.get(t.id);
-  if (imp && t.status === "importing") {
+  const live = activeImports.get(t.id);
+  if (live && t.status === "importing") {
     res.set({ "Content-Type": "audio/mpeg", "Cache-Control": "no-store" });
-    return imp.pipeTo(res);
+    return live.pipeTo(res);
   }
   const file = library.filePath(t);
   if (!file || !fs.existsSync(file)) return next(httpError(404, "Datei fehlt"));
@@ -266,6 +289,7 @@ function moduleManifest(baseUrl) {
 
 function buildZip(baseUrl) {
   if (!moduleZips.has(baseUrl)) {
+    if (moduleZips.size > 5) moduleZips.clear(); // Host-Header nicht unbegrenzt cachen
     moduleZips.set(baseUrl, (async () => {
       const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "fr-module-"));
       const dir = path.join(tmp, "foundry-radio");
@@ -292,18 +316,22 @@ app.get("/module/foundry-radio.zip", async (req, res) => {
 
 // ---------- Web-UI ----------
 
-app.use(express.static(path.join(__dirname, "../public"), { index: "index.html" }));
+app.use(express.static(path.join(__dirname, "../public"), {
+  index: "index.html",
+  setHeaders: (res) => res.set({ "Content-Security-Policy": UI_CSP, "X-Frame-Options": "DENY" }),
+}));
 
 app.use((err, _req, res, _next) => {
-  const status = err.status || (err.code === "LIMIT_FILE_SIZE" ? 413 : 500);
+  const status = err.status || (err.code === "LIMIT_FILE_SIZE" ? 413 : err.code?.startsWith?.("LIMIT_") ? 400 : 500);
   if (status >= 500) console.error(err);
-  res.status(status).json({ error: err.message || "Fehler" });
+  res.status(status).json({ error: status >= 500 ? "Interner Fehler – siehe Server-Log" : err.message });
 });
 
 // ---------- WebSocket: Status an alle (nur lesend) ----------
 
 const server = http.createServer(app);
-const wss = new WebSocketServer({ server, path: "/ws", maxPayload: 4096 });
+const wss = new WebSocketServer({ server, path: "/ws", maxPayload: 1024 });
+const wsLimiter = new RateLimiter({ limit: 60, windowMs: 60_000 });
 
 function broadcast(msg) {
   const data = JSON.stringify(msg);
@@ -313,14 +341,18 @@ function broadcast(msg) {
 channels.onChange((snap) => broadcast({ type: "state", ...snap }));
 library.onChange(() => broadcast({ type: "library" }));
 
-wss.on("connection", (ws) => {
+wss.on("connection", (ws, req) => {
   ws.isAlive = true;
   ws.on("pong", () => (ws.isAlive = true));
   ws.send(JSON.stringify({ type: "state", ...channels.snapshot() }));
+  const key = `${req.socket.remoteAddress}:${req.socket.remotePort}`;
   ws.on("message", (raw) => {
+    if (!wsLimiter.take(key)) return;
     let msg;
     try { msg = JSON.parse(raw); } catch { return; }
-    if (msg?.type === "ping") ws.send(JSON.stringify({ type: "pong", t0: msg.t0, server: Date.now() }));
+    if (msg?.type === "ping" && Number.isFinite(msg.t0)) {
+      ws.send(JSON.stringify({ type: "pong", t0: msg.t0, server: Date.now() }));
+    }
   });
 });
 
@@ -335,6 +367,9 @@ setInterval(() => {
 server.listen(PORT, () => {
   console.log(`foundry-radio läuft auf Port ${PORT} (Daten: ${DATA_DIR})`);
   if (!PUBLIC_URL) console.log("Hinweis: PUBLIC_URL nicht gesetzt – Modul-Manifest nutzt die Request-Adresse.");
+  if (env.RADIO_PASSWORD && !env.RADIO_PASSWORD_HASH) {
+    console.log("Hinweis: Passwort steht im Klartext in der Konfiguration – RADIO_PASSWORD_HASH ist sicherer (siehe README).");
+  }
 });
 
 for (const sig of ["SIGINT", "SIGTERM"]) process.on(sig, () => server.close(() => process.exit(0)));

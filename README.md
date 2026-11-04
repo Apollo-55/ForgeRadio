@@ -7,6 +7,7 @@ Eine Radio-Web-App für Foundry VTT v13. Du wählst die Musik in einer eigenen O
 * Jeder Spieler regelt die Lautstärke wie gewohnt über die Foundry-Regler „Playlists“ (Musik) und „Ambient“ (Ambience)
 * Späteinsteiger und Reloads springen automatisch an die richtige Stelle
 * Das Foundry-Modul wird direkt aus dem Container installiert
+* **Quellen sind Module:** Eine neue Quelle ist eine einzelne Datei, siehe [SOURCES.md](SOURCES.md)
 
 ## 1. Container starten
 
@@ -40,6 +41,7 @@ server {
         proxy_set_header Connection "upgrade";
         proxy_set_header Host $host;
         proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_buffering off;  # wichtig für „spielen während Import“
         proxy_read_timeout 1d;
     }
@@ -79,6 +81,27 @@ Für dich als GM erscheint im Playlist-Tab ein Button **„Radio“** mit einem 
 
 Bei jedem Track wählst du „▶ Musik“ oder „▶ Ambience“. Läuft auf dem Kanal schon etwas, wird mit der eingestellten Fade-Zeit übergeblendet.
 
+## Sicherheit
+
+* **Anmeldung:** Nach dem Login gibt es ein Sitzungs-Cookie (HttpOnly, SameSite=Strict, 30 Tage gültig, verlängert sich bei Nutzung). Das Passwort selbst wird im Browser nicht gespeichert. „Überall abmelden“ beendet alle Sitzungen.
+* **Passwort als Hash statt im Klartext:**
+  ```bash
+  docker compose run --rm foundry-radio node server/src/hash-password.js
+  ```
+  Den ausgegebenen Wert als `RADIO_PASSWORD_HASH` in `docker-compose.yml` eintragen, `RADIO_PASSWORD` entfernen und mit `docker compose up -d` neu starten.
+* **Schutz gegen Passwort-Raten:** Nach 10 Fehlversuchen pro IP ist der Login 15 Minuten gesperrt. Damit die echte IP ankommt, muss der Reverse-Proxy `X-Forwarded-For` setzen (nginx: `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;`).
+* **Weitere Maßnahmen:** CSRF-Schutz, Content-Security-Policy, Begrenzung der Anfragen pro Minute; der Container läuft ohne Root-Rechte.
+* **Öffentlich lesbar** sind nur der Wiedergabestatus (WebSocket) und die Audiodateien unter nicht erratbaren Adressen. Das brauchen die Spieler-Clients.
+
+## Backups
+
+* Die Bibliothek (`library.json`) wird täglich nach `./data/backups/` gesichert. Die letzten 14 Tage bleiben erhalten (`BACKUP_KEEP`).
+* Der Button **„Backup“** in der Web-App lädt die aktuelle Bibliothek als JSON herunter.
+* Die **Audiodateien** liegen in `./data/media`. Sichere den ganzen `./data`-Ordner mit deinem normalen Server-Backup, z. B.:
+  ```bash
+  tar czf foundry-radio-$(date +%F).tar.gz data
+  ```
+
 ## YouTube: wichtige Hinweise
 
 * Herunterladen widerspricht den YouTube-Nutzungsbedingungen. Für eine private Runde mit Freunden ist das praktisch unkritisch, für öffentliche Streams solltest du es nicht nutzen.
@@ -92,11 +115,15 @@ Bei jedem Track wählst du „▶ Musik“ oder „▶ Ambience“. Läuft auf d
 
 | Variable | Standard | Bedeutung |
 |---|---|---|
-| `RADIO_PASSWORD` | – (Pflicht) | Passwort der Web-App |
+| `RADIO_PASSWORD` | – | Passwort der Web-App (oder `RADIO_PASSWORD_HASH`) |
+| `RADIO_PASSWORD_HASH` | – | Passwort als scrypt-Hash (empfohlen) |
 | `PUBLIC_URL` | Request-Adresse | Öffentliche Adresse (für das Modul-Manifest) |
 | `MAX_UPLOAD_MB` | `300` | Maximale Größe pro Datei |
 | `YTDLP_COOKIES` | – | Pfad zu cookies.txt bei YouTube-Bot-Sperre |
 | `YTDLP_AUTO_UPDATE` | `true` | yt-dlp beim Start aktualisieren |
+| `SOURCES_DIR` | `/data/sources` | Ordner für eigene Quell-Module |
+| `BACKUP_KEEP` | `14` | Anzahl täglicher Bibliotheks-Backups |
+| `TRUST_PROXY` | private Netze | Welchen Proxys `X-Forwarded-For` geglaubt wird |
 
 ## Fehlersuche
 
@@ -108,8 +135,10 @@ Bei jedem Track wählst du „▶ Musik“ oder „▶ Ambience“. Läuft auf d
 ## Aufbau
 
 ```
-server/   Node.js-Server (Express + WebSocket), Web-UI in server/public
-module/   Foundry-v13-Modul (wird vom Server als ZIP ausgeliefert)
+server/src/            Kern: Bibliothek, Kanäle, Import-Pipeline, Anmeldung, Backups
+server/src/sources/    Quell-Module (YouTube, Upload, Stream, Tabletop Audio)
+server/public/         Web-UI (Tabs werden aus den Quell-Modulen erzeugt)
+module/                Foundry-v13-Modul (wird vom Server als ZIP ausgeliefert)
 ```
 
 Die Architektur und die geplanten nächsten Schritte stehen in [PLAN.md](PLAN.md).

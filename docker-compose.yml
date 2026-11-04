@@ -5,12 +5,16 @@ services:
     container_name: foundry-radio
     restart: unless-stopped
     environment:
-      RADIO_PASSWORD: "bitte-aendern"              # Passwort für die Radio-Web-App
+      RADIO_PASSWORD: "bitte-aendern"              # Passwort für die Radio-Web-App …
+      # RADIO_PASSWORD_HASH: "scrypt$$32768$$…"     # … oder sicherer als Hash (siehe README)
       PUBLIC_URL: "https://radio.example.com"      # Öffentliche HTTPS-Adresse des Radios
       # MAX_UPLOAD_MB: "300"
+      # BACKUP_KEEP: "14"                          # Tage, die Bibliotheks-Backups behalten werden
       # YTDLP_COOKIES: "/data/cookies.txt"         # nur bei YouTube-Bot-Sperre nötig (siehe README)
     volumes:
       - ./data:/data
+    security_opt:
+      - no-new-privileges:true
     ports:
       - "127.0.0.1:3000:3000"                      # nur lokal – der Reverse-Proxy macht HTTPS
     # Läuft Foundry/der Proxy auch in Docker, stattdessen dessen Netzwerk nutzen:

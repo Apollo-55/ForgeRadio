@@ -3,6 +3,8 @@ import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 
+const EDITABLE = ["title", "kind", "tags", "duration", "status", "error", "file", "url", "live", "data"];
+
 export class Library {
   constructor(dataDir) {
     this.dataDir = dataDir;
@@ -20,7 +22,10 @@ export class Library {
       const data = JSON.parse(fs.readFileSync(this.file, "utf8"));
       for (const t of data.tracks ?? []) {
         // Ein beim letzten Stopp unterbrochener Import ist kaputt.
-        if (t.status === "importing") t.status = "error", t.error = "Import unterbrochen";
+        if (t.status === "importing") { t.status = "error"; t.error = "Import unterbrochen"; }
+        // v0.1: "origin" → data.origin
+        if (t.origin && !t.data) { t.data = { origin: t.origin }; delete t.origin; }
+        t.data ??= {};
         this.tracks.set(t.id, t);
       }
     } catch (err) {
@@ -30,7 +35,7 @@ export class Library {
 
   #save() {
     const tmp = this.file + ".tmp";
-    fs.writeFileSync(tmp, JSON.stringify({ version: 1, tracks: [...this.tracks.values()] }, null, 2));
+    fs.writeFileSync(tmp, JSON.stringify({ version: 2, tracks: [...this.tracks.values()] }, null, 2));
     fs.renameSync(tmp, this.file);
     for (const fn of this.listeners) fn();
   }
@@ -39,25 +44,24 @@ export class Library {
 
   static newId() { return crypto.randomBytes(9).toString("base64url"); }
 
-  list() {
-    return [...this.tracks.values()].sort((a, b) => b.createdAt - a.createdAt);
-  }
+  list() { return [...this.tracks.values()].sort((a, b) => b.createdAt - a.createdAt); }
 
   get(id) { return this.tracks.get(id); }
 
   add(data) {
     const track = {
       id: data.id ?? Library.newId(),
-      title: data.title || "Unbenannt",
-      source: data.source,              // upload | stream | youtube | tabletopaudio
-      kind: data.kind ?? "music",       // music | ambience (Vorschlag für den Kanal)
+      title: String(data.title || "Unbenannt").slice(0, 200),
+      source: data.source,              // ID des Quell-Moduls
+      kind: data.kind === "ambience" ? "ambience" : "music",
       file: data.file ?? null,          // Dateiname in /data/media (lokal)
-      url: data.url ?? null,            // externe URL (stream / tabletopaudio)
-      origin: data.origin ?? null,      // z. B. YouTube-URL
+      url: data.url ?? null,            // externe URL (ohne lokale Datei)
+      live: !!data.live,                // nicht spulbar (Streams)
       duration: data.duration ?? null,  // Sekunden
       tags: data.tags ?? [],
       status: data.status ?? "ready",   // ready | importing | error
       error: null,
+      data: data.data ?? {},            // quellspezifische Zusatzinfos
       createdAt: Date.now(),
     };
     this.tracks.set(track.id, track);
@@ -68,9 +72,7 @@ export class Library {
   update(id, patch) {
     const t = this.tracks.get(id);
     if (!t) return null;
-    for (const k of ["title", "kind", "tags", "duration", "status", "error", "file"]) {
-      if (k in patch) t[k] = patch[k];
-    }
+    for (const k of EDITABLE) if (k in patch) t[k] = patch[k];
     this.#save();
     return t;
   }

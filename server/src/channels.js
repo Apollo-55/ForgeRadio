@@ -103,8 +103,19 @@ export class Channels {
     for (const id of CHANNEL_IDS) if (this.state[id].track?.id === trackId) this.stop(id);
   }
 
-  // Ist ein YouTube-Import fertig, bleibt der laufende Play als „live“ markiert.
-  // Erst beim nächsten Play kann gespult werden.
+  // Titel/Dauer eines laufenden Tracks nachziehen (z. B. wenn der Import Infos liefert).
+  // Die playId bleibt gleich → die Clients spielen ohne Unterbrechung weiter.
+  // Ein laufender Import bleibt für diesen Play „live“; erst beim nächsten Play kann gespult werden.
+  refreshTrack(track) {
+    let changed = false;
+    for (const id of CHANNEL_IDS) {
+      const t = this.state[id].track;
+      if (t?.id !== track.id) continue;
+      if (t.title !== track.title) { t.title = track.title; changed = true; }
+      if (!t.live && track.duration && t.duration !== track.duration) { t.duration = track.duration; changed = true; }
+    }
+    if (changed) this.#emit();
+  }
 }
 
 function clamp(v, lo, hi) { return Math.min(hi, Math.max(lo, Number.isFinite(v) ? v : lo)); }

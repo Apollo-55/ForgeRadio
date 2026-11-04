@@ -29,9 +29,14 @@ Ziel: Eine eigene Radio-Web-App, in der der GM Musik auswählt. Sie läuft synch
 | Tabletop Audio | Katalog wird serverseitig geholt und gecacht, Tracks als externe URL |
 | YouTube | Import per `yt-dlp \| ffmpeg` → MP3. Abspielen ist schon während des Imports möglich (der Server streamt die wachsende Datei an alle). Danach liegt der Track lokal. |
 
+## Quellen als Module
+
+Jede Quelle ist eine Datei (`server/src/sources/*.js` oder ohne Neubau in `/data/sources/`). Sie beschreibt Felder, Buttons und optional `browse()`. Der Kern stellt über `ctx` Bibliothek, Import-Pipeline (`ctx.import`) und Hilfen bereit. Details stehen in SOURCES.md.
+
 ## Phasen
 
-1. **(diese Phase)** Grundgerüst: Server, Bibliothek, beide Kanäle, Upload, Stream-Link, YouTube-Import mit Sofort-Play, Tabletop-Audio-Browser, Foundry-Modul (Wiedergabe, Sync, Crossfade, Lautstärke-Kopplung), Docker, Modul-Installation per Manifest-URL aus dem Container.
-2. Komfort: Szenen-Presets („Kampf“ = Musik X + Ambience Y), Warteschlangen/Playlists mit Auto-Weiter, Tags & Filter.
-3. Foundry-Integration: Presets an Szenen koppeln (Szenenwechsel → Preset), kleines „Jetzt läuft“-Overlay optional.
-4. Härtung: Login-Token statt Klartext-Passwort, Rate-Limits, Backups der Bibliothek.
+1. ✅ Grundgerüst: Server, Bibliothek, beide Kanäle, Upload, Stream-Link, YouTube-Import mit Sofort-Play, Tabletop-Audio-Browser, Foundry-Modul (Wiedergabe, Sync, Crossfade, Lautstärke-Kopplung), Docker, Modul-Installation per Manifest-URL aus dem Container.
+2. (zurückgestellt) Komfort: Szenen-Presets („Kampf“ = Musik X + Ambience Y), Warteschlangen/Playlists mit Auto-Weiter, Tags & Filter.
+3. (zurückgestellt) Foundry-Integration: Presets an Szenen koppeln (Szenenwechsel → Preset), kleines „Jetzt läuft“-Overlay optional.
+4. ✅ Härtung: Sitzungs-Cookies statt Passwort im Browser, Passwort-Hash (scrypt), Login-Sperre und Rate-Limits, CSRF-Schutz, CSP, tägliche Bibliotheks-Backups und JSON-Export, `no-new-privileges`.
+5. ✅ Quellen als austauschbare Module (SOURCES.md).

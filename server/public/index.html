@@ -23,6 +23,8 @@
     <header class="topbar">
       <h1>📻 Foundry Radio</h1>
       <span id="conn" class="conn" title="Verbindung zum Server">●</span>
+      <a id="backup" class="ghost small button" href="api/backup" download title="Bibliothek als JSON herunterladen">Backup</a>
+      <button id="logout-all" class="ghost small" title="Alle angemeldeten Geräte abmelden">Überall abmelden</button>
       <button id="logout" class="ghost small">Abmelden</button>
     </header>
 
@@ -38,45 +40,8 @@
     </section>
 
     <section class="card add">
-      <nav class="tabs" role="tablist">
-        <button role="tab" data-tab="youtube" class="active">YouTube</button>
-        <button role="tab" data-tab="upload">Datei-Upload</button>
-        <button role="tab" data-tab="stream">Stream-Link</button>
-        <button role="tab" data-tab="tta">Tabletop Audio</button>
-      </nav>
-
-      <form class="tab-panel" data-panel="youtube">
-        <input name="url" type="url" placeholder="https://www.youtube.com/watch?v=…" required>
-        <select name="kind"><option value="music">Musik</option><option value="ambience">Ambience</option></select>
-        <button class="primary" name="mode" value="play" type="submit">Importieren &amp; sofort spielen</button>
-        <button name="mode" value="import" type="submit">Nur importieren</button>
-        <p class="hint">Der Track wird einmal auf den Server geladen und liegt danach in deiner Bibliothek. Er spielt schon während des Imports.</p>
-      </form>
-
-      <form class="tab-panel" data-panel="upload" hidden>
-        <label class="drop" id="drop">
-          <input name="files" type="file" accept="audio/*" multiple required>
-          <span>Audiodateien hierher ziehen oder klicken</span>
-        </label>
-        <select name="kind"><option value="music">Musik</option><option value="ambience">Ambience</option></select>
-        <button class="primary" type="submit">Hochladen</button>
-        <progress id="upload-progress" max="1" value="0" hidden></progress>
-      </form>
-
-      <form class="tab-panel" data-panel="stream" hidden>
-        <input name="url" type="url" placeholder="https://… (direkte Audio-/Stream-URL)" required>
-        <input name="title" type="text" placeholder="Titel (optional)">
-        <select name="kind"><option value="music">Musik</option><option value="ambience">Ambience</option></select>
-        <button class="primary" type="submit">Hinzufügen</button>
-      </form>
-
-      <div class="tab-panel" data-panel="tta" hidden>
-        <div class="row">
-          <input id="tta-search" type="search" placeholder="Tabletop Audio durchsuchen (Taverne, Wald, Kampf …)">
-        </div>
-        <ul id="tta-list" class="tta-list"><li class="muted">Wird geladen …</li></ul>
-        <p class="hint">Tracks von <a href="https://tabletopaudio.com" target="_blank" rel="noopener">tabletopaudio.com</a> (Tim Gerke). Wenn dir die Tracks gefallen, unterstütze ihn auf Patreon.</p>
-      </div>
+      <nav class="tabs" id="source-tabs" role="tablist"></nav>
+      <div id="source-panels"></div>
     </section>
 
     <section class="card library">
