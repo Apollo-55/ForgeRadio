@@ -87,12 +87,14 @@ function shuffled(arr) {
 
 /** Spielt Playlists auf den Kanälen ab. */
 export class PlaylistPlayer {
-  /** deps: { channels, library, store, playable(track) } */
-  constructor({ channels, library, store, playable }) {
+  /** deps: { channels, library, store, playable(track), canRestore(track), prepare(track) } */
+  constructor({ channels, library, store, playable, canRestore, prepare }) {
     this.channels = channels;
     this.library = library;
     this.store = store;
     this.playable = playable;
+    this.canRestore = canRestore;
+    this.prepare = prepare; // archivierte Tracks vor dem Abspielen neu laden
     this.queues = Object.fromEntries(CHANNEL_IDS.map((id) => [id, null])); // { playlistId, order, index, savedLoop }
     this.timers = {};
     channels.onChange(() => this.#reschedule());
@@ -102,7 +104,8 @@ export class PlaylistPlayer {
 
   /** Kann der Track in einer Playlist laufen? (braucht ein Ende → keine Live-Streams) */
   isPlayable(track) {
-    return !!track && track.status !== "error" && !track.live;
+    if (!track || track.status === "error" || track.live) return false;
+    return track.status !== "archived" || this.canRestore(track);
   }
 
   /** Playlist auf einem Kanal starten; startTrackId optional („ab hier spielen“). */
@@ -178,7 +181,7 @@ export class PlaylistPlayer {
 
   #playIndex(channelId, { fade } = {}) {
     const q = this.queues[channelId];
-    const track = this.library.get(q.order[q.index]);
+    const track = this.prepare(this.library.get(q.order[q.index]));
     // In der Playlist wird ein einzelner Track nicht wiederholt – Loop aus.
     this.channels.play(channelId, this.playable(track), { fade, loop: false, playlist: this.#info(channelId) });
   }

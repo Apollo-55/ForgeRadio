@@ -39,6 +39,10 @@ function errorHint(stderr) {
   return null;
 }
 
+function importAudio(track, url, ctx) {
+  ctx.import(track, { command: YTDLP, args: [...baseArgs(), "-f", "bestaudio/best", "-o", "-", url] }, { errorHint });
+}
+
 export default {
   id: "youtube",
   label: "YouTube",
@@ -62,8 +66,12 @@ export default {
     fetchInfo(url).then((info) => {
       if (info) ctx.updateTrack(track.id, { title: info.title, duration: info.duration });
     });
-    ctx.import(track, { command: YTDLP, args: [...baseArgs(), "-f", "bestaudio/best", "-o", "-", url] }, { errorHint });
-
+    importAudio(track, url, ctx);
     return track;
+  },
+
+  // Aufgeräumte (archivierte) Tracks beim nächsten Abspielen neu laden.
+  restore(track, ctx) {
+    importAudio(track, track.data.origin, ctx);
   },
 };

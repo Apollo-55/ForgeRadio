@@ -60,9 +60,41 @@
           <option value="">Alle</option>
           <option value="music">Musik</option>
           <option value="ambience">Ambience</option>
+          <option value="stale">⏳ Ungenutzt</option>
+          <option value="archived">📦 Aufgeräumt</option>
+          <option value="pinned">📌 Angepinnt</option>
         </select>
       </header>
       <ul id="tracks" class="tracks"></ul>
+    </section>
+
+    <section class="card cleanup">
+      <details id="cleanup">
+        <summary><h2>Speicher &amp; Aufräumen</h2> <span id="cleanup-summary" class="muted"></span></summary>
+        <div class="cleanup-body">
+          <p class="hint">Importe (z. B. von YouTube), die lange nicht gespielt wurden, werden markiert und auf Wunsch aufgeräumt.
+            <b>Archivieren</b> löscht nur die Audiodatei – der Eintrag bleibt, und beim nächsten Abspielen wird der Track automatisch neu geladen.
+            <b>Löschen</b> entfernt Datei und Eintrag. Nie betroffen: eigene Uploads, angepinnte Tracks (📌) und Tracks in Playlists.</p>
+          <form id="cleanup-settings" class="cleanup-settings">
+            <label>Ungenutzt nach <input name="days" type="number" min="1" max="3650" required> Tagen</label>
+            <label>Automatisch
+              <select name="mode">
+                <option value="off">nichts tun</option>
+                <option value="mark">nur markieren</option>
+                <option value="archive">archivieren (Datei löschen, Eintrag behalten)</option>
+                <option value="delete">ganz löschen</option>
+              </select>
+            </label>
+            <button type="submit" class="small">Speichern</button>
+          </form>
+          <div id="cleanup-stats" class="cleanup-stats"></div>
+          <ul id="cleanup-list" class="tracks"></ul>
+          <div class="cleanup-actions">
+            <button id="cleanup-archive" class="small">📦 Alle archivieren</button>
+            <button id="cleanup-delete" class="small danger">🗑 Alle löschen</button>
+          </div>
+        </div>
+      </details>
     </section>
   </main>
 

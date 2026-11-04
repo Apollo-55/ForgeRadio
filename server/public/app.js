@@ -105,6 +105,8 @@ function connectWs() {
       clockOffset = msg.server - (msg.t0 + Date.now()) / 2;
     } else if (msg.type === "library" && !$("#app").hidden) {
       loadTracks().catch(() => {});
+      clearTimeout(loadCleanup.timer);
+      loadCleanup.timer = setTimeout(() => loadCleanup().catch(() => {}), 500);
     } else if (msg.type === "playlists" && !$("#app").hidden) {
       loadPlaylists().catch(() => {});
     }
@@ -233,8 +235,14 @@ function renderTracks() {
   const q = $("#search").value.trim().toLowerCase();
   const kind = $("#filter").value;
   const list = $("#tracks");
+  const match = {
+    "": () => true,
+    stale: (t) => t.stale,
+    archived: (t) => t.status === "archived",
+    pinned: (t) => t.pinned,
+  };
   const shown = tracks.filter((t) =>
-    (!kind || t.kind === kind) &&
+    (match[kind] ? match[kind](t) : t.kind === kind) &&
     (!q || t.title.toLowerCase().includes(q) || t.tags.some((g) => g.toLowerCase().includes(q))));
 
   if (!shown.length) {
@@ -247,9 +255,12 @@ function renderTracks() {
     li.className = "track";
     for (const id of ["music", "ambience"]) if (state?.[id]?.track?.id === t.id) li.classList.add(`playing-${id}`);
 
+    const restorable = sourceList.find((s) => s.id === t.source)?.restorable;
     const status = t.status === "importing"
       ? `<span><span class="spin">⟳</span> importiert …</span>`
-      : t.status === "error" ? `<span class="err" title="${esc(t.error)}">⚠ ${esc(t.error)}</span>` : "";
+      : t.status === "error" ? `<span class="err" title="${esc(t.error)}">⚠ ${esc(t.error)}</span>`
+      : t.status === "archived" ? `<span class="badge archived" title="Audiodatei wurde aufgeräumt">📦 ${restorable ? "aufgeräumt – lädt beim Abspielen neu" : "aufgeräumt"}</span>`
+      : t.stale ? `<span class="badge stale" title="Zuletzt gespielt: ${esc(ago(t.lastPlayedAt ?? t.createdAt))}">⏳ ungenutzt seit ${esc(ago(t.lastPlayedAt ?? t.createdAt))}</span>` : "";
     li.innerHTML = `
       <div class="meta">
         <div class="name">${esc(t.title)}</div>
@@ -269,13 +280,15 @@ function renderTracks() {
           ${playlists.map((p) => `<option value="${esc(p.id)}">${esc(p.name)}${p.trackIds.includes(t.id) ? " ✓" : ""}</option>`).join("")}
           <option value="__new">Neue Playlist …</option>
         </select>
+        <button class="small pin ${t.pinned ? "active" : ""}" data-pin title="${t.pinned ? "Angepinnt – wird nie aufgeräumt" : "Anpinnen: nie aufräumen"}">📌</button>
         <button class="small" data-edit title="Umbenennen / Tags">✎</button>
         <button class="small danger" data-del title="Löschen">🗑</button>
       </div>`;
     for (const b of $$("[data-play]", li)) {
-      b.disabled = t.status === "error";
+      b.disabled = t.status === "error" || (t.status === "archived" && !restorable);
       b.onclick = run(() => api(`channels/${b.dataset.play}/play`, { method: "POST", body: { trackId: t.id } }));
     }
+    $("[data-pin]", li).onclick = run(() => api(`tracks/${t.id}`, { method: "PATCH", body: { pinned: !t.pinned } }));
     const sel = $(".add-pl", li);
     if (t.live) sel.title = "Live-Streams haben kein Ende und passen nicht in Playlists";
     sel.onchange = run(async () => {
@@ -310,6 +323,99 @@ function renderTracks() {
 
 $("#search").addEventListener("input", renderTracks);
 $("#filter").addEventListener("change", renderTracks);
+
+/* ---------------- Speicher & Aufräumen ---------------- */
+
+const bytes = (n) => {
+  if (!n) return "0 MB";
+  if (n >= 1e9) return `${(n / 1e9).toFixed(1)} GB`;
+  return `${Math.max(0.1, n / 1e6).toFixed(n >= 1e8 ? 0 : 1)} MB`;
+};
+
+function ago(ts) {
+  const d = Math.floor((Date.now() - ts) / 86400000);
+  if (d < 1) return "heute";
+  if (d === 1) return "gestern";
+  if (d < 60) return `${d} Tagen`;
+  return `${Math.round(d / 30)} Monaten`;
+}
+
+let cleanupData = null;
+
+async function loadCleanup() {
+  cleanupData = await api("cleanup");
+  renderCleanup();
+}
+
+function renderCleanup() {
+  const c = cleanupData;
+  if (!c) return;
+  const { stats, settings, candidates } = c;
+  $("#cleanup-summary").textContent = `${bytes(stats.total)} belegt`
+    + (stats.candidates ? ` · ${stats.candidates} ungenutzt (${bytes(stats.reclaimable)})` : "");
+  const form = $("#cleanup-settings");
+  if (!form.contains(document.activeElement)) {
+    form.days.value = settings.days;
+    form.mode.value = settings.mode;
+  }
+  const disk = stats.disk ? ` · Datenträger: ${bytes(stats.disk.free)} von ${bytes(stats.disk.size)} frei` : "";
+  const last = stats.lastRun && (stats.lastRun.archived || stats.lastRun.deleted)
+    ? ` · Zuletzt aufgeräumt: ${ago(stats.lastRun.at)}, ${bytes(stats.lastRun.freed)} frei geworden` : "";
+  $("#cleanup-stats").textContent =
+    `${stats.files} Audiodateien, ${bytes(stats.total)}${stats.archived ? ` · ${stats.archived} archiviert` : ""}${disk}${last}`;
+
+  const list = $("#cleanup-list");
+  if (settings.mode === "off") {
+    list.innerHTML = `<li class="empty">Aufräumen ist ausgeschaltet.</li>`;
+  } else if (!candidates.length) {
+    list.innerHTML = `<li class="empty">Nichts aufzuräumen – alle Importe wurden in den letzten ${settings.days} Tagen gespielt.</li>`;
+  } else {
+    list.replaceChildren(...candidates.map((t) => {
+      const li = document.createElement("li");
+      li.className = "track";
+      li.innerHTML = `
+        <div class="meta">
+          <div class="name">${esc(t.title)}</div>
+          <div class="info"><span>${esc(sourceLabel(t.source))}</span><span>${bytes(t.size)}</span>
+            <span>zuletzt gespielt vor ${esc(ago(t.lastUsed))}</span>
+            ${t.archivable ? "" : `<span class="muted" title="Diese Quelle kann den Track nicht neu laden">nur löschbar</span>`}</div>
+        </div>
+        <div class="actions">
+          <button class="small" data-keep title="Anpinnen: nie aufräumen">📌 Behalten</button>
+          <button class="small" data-archive ${t.archivable ? "" : "disabled"}>📦 Archivieren</button>
+          <button class="small danger" data-delete>🗑</button>
+        </div>`;
+      $("[data-keep]", li).onclick = run(() => api(`tracks/${t.id}`, { method: "PATCH", body: { pinned: true } }));
+      $("[data-archive]", li).onclick = run(() => cleanupRun("archive", [t.id]));
+      $("[data-delete]", li).onclick = run(() => cleanupRun("delete", [t.id]));
+      return li;
+    }));
+  }
+  const archivable = candidates.filter((t) => t.archivable);
+  $("#cleanup-archive").disabled = !archivable.length;
+  $("#cleanup-archive").textContent = `📦 Alle archivieren (${bytes(archivable.reduce((s, t) => s + t.size, 0))})`;
+  $("#cleanup-delete").disabled = !candidates.length;
+  $("#cleanup-delete").textContent = `🗑 Alle löschen (${bytes(stats.reclaimable)})`;
+}
+
+async function cleanupRun(action, ids) {
+  if (!ids && action === "delete" && !confirm(`Alle ${cleanupData.candidates.length} ungenutzten Importe endgültig löschen?`)) return;
+  const r = await api("cleanup/run", { method: "POST", body: { action, ids } });
+  toast(`${r.archived + r.deleted} Track(s) aufgeräumt, ${bytes(r.freed)} frei.`
+    + (r.skipped ? ` ${r.skipped} übersprungen (nicht wiederherstellbar).` : ""));
+  await loadCleanup();
+}
+
+$("#cleanup-settings").addEventListener("submit", run(async (e) => {
+  e.preventDefault();
+  const f = e.target;
+  if (f.mode.value === "delete" && !confirm("Ungenutzte Importe dann automatisch endgültig löschen?")) return;
+  await api("cleanup/settings", { method: "PUT", body: { days: +f.days.value, mode: f.mode.value } });
+  toast("Gespeichert.");
+  await loadCleanup();
+}));
+$("#cleanup-archive").addEventListener("click", run(() => cleanupRun("archive")));
+$("#cleanup-delete").addEventListener("click", run(() => cleanupRun("delete")));
 
 /* ---------------- Playlists ---------------- */
 
@@ -634,6 +740,7 @@ async function start() {
     renderSources();
     await loadTracks();
     await loadPlaylists();
+    await loadCleanup();
     state = (await api("state")).channels;
     renderDecks();
   } catch (e) {

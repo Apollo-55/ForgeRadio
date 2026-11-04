@@ -107,6 +107,22 @@ Bei jedem Track wählst du „▶ Musik“ oder „▶ Ambience“. Läuft auf d
 * **Weitere Maßnahmen:** CSRF-Schutz, Content-Security-Policy, Begrenzung der Anfragen pro Minute; der Container läuft ohne Root-Rechte.
 * **Öffentlich lesbar** sind nur der Wiedergabestatus (WebSocket) und die Audiodateien unter nicht erratbaren Adressen. Das brauchen die Spieler-Clients.
 
+## Speicher & Aufräumen
+
+YouTube-Importe belegen Platz, je nach Länge etwa 1 MB pro Minute. Unter **„Speicher & Aufräumen“** (unten in der Web-App) siehst du, wie viel belegt ist, und stellst ein, was mit lange nicht gespielten Importen passiert:
+
+| Einstellung | Wirkung |
+|---|---|
+| nur markieren (Standard) | Tracks, die länger als X Tage (Standard: 60) nicht gespielt wurden, bekommen in der Bibliothek ein ⏳. Aufräumen kannst du dann per Hand. |
+| archivieren | Die Audiodatei wird gelöscht, der Eintrag bleibt (📦). Beim nächsten Abspielen wird der Track automatisch neu geladen und läuft dabei sofort. |
+| ganz löschen | Datei und Eintrag werden entfernt. |
+| nichts tun | aus |
+
+* Der automatische Lauf erfolgt alle 6 Stunden.
+* **Nie betroffen** sind eigene Uploads, angepinnte Tracks (📌 in der Bibliothek) und Tracks in Playlists.
+* Mit dem Filter „⏳ Ungenutzt“, „📦 Aufgeräumt“ oder „📌 Angepinnt“ findest du die betroffenen Tracks schnell.
+* Archivieren geht nur bei Quellen, die einen Track neu laden können (YouTube). Andere werden beim Archivieren übersprungen.
+
 ## Backups
 
 * Die Bibliothek (`library.json`) wird täglich nach `./data/backups/` gesichert. Die letzten 14 Tage bleiben erhalten (`BACKUP_KEEP`).

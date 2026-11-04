@@ -207,3 +207,23 @@ select.small { padding: 4px 8px; min-height: 30px; font-size: 0.9em; }
   .pl-head .actions { width: 100%; }
   .grip { display: none; }
 }
+
+/* Aufräumen */
+.badge.stale { color: #e0b44a; }
+.badge.archived { color: #7fb2e5; }
+button.pin { opacity: 0.45; }
+button.pin.active { opacity: 1; border-color: var(--accent); }
+.cleanup summary { display: flex; align-items: baseline; gap: 10px; cursor: pointer; list-style: none; flex-wrap: wrap; }
+.cleanup summary::-webkit-details-marker { display: none; }
+.cleanup summary::before { content: "▸"; color: var(--muted); }
+.cleanup details[open] summary::before { content: "▾"; }
+.cleanup summary .muted { font-size: 0.9rem; }
+.cleanup-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; margin-top: 12px; }
+.cleanup-settings label { min-width: 0; max-width: 100%; }
+.cleanup-body .hint { margin: 0; }
+.cleanup-settings { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.cleanup-settings label { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); flex-wrap: wrap; }
+.cleanup-settings input[type="number"] { width: 80px; }
+.cleanup-settings select { max-width: 100%; }
+.cleanup-stats { color: var(--muted); font-size: 0.85rem; }
+.cleanup-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }

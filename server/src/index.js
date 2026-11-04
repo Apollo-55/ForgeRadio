@@ -16,6 +16,7 @@ import { SourceRegistry } from "./sources/index.js";
 import { Auth, RateLimiter } from "./auth.js";
 import { startBackups } from "./backup.js";
 import { PlaylistStore, PlaylistPlayer } from "./playlists.js";
+import { Cleanup, MODES as CLEANUP_MODES } from "./cleanup.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const execFileP = promisify(execFile);
@@ -64,7 +65,39 @@ const sources = new SourceRegistry({
 });
 await sources.loadAll(SOURCES_DIR);
 const playlists = new PlaylistStore(DATA_DIR);
-const player = new PlaylistPlayer({ channels, library, store: playlists, playable: (t) => sources.playable(t) });
+const player = new PlaylistPlayer({
+  channels, library, store: playlists,
+  playable: (t) => sources.playable(t),
+  canRestore: (t) => sources.canRestore(t),
+  prepare: (t) => sources.restore(t),
+});
+
+function deleteTrack(id) {
+  player.onTrackGone(id);
+  playlists.removeTrack(id);
+  library.remove(id);
+}
+
+const cleanup = new Cleanup({ dataDir: DATA_DIR, library, playlists, channels, sources, onDelete: deleteTrack });
+
+/** Einzelnen Track auf einem Kanal starten (beendet Playlist-Modus, lädt Aufgeräumtes neu). */
+function playTrack(ch, t, { fade, position } = {}) {
+  if (t.status === "error") throw httpError(409, `Track defekt: ${t.error}`);
+  t = sources.restore(t);
+  const loop = player.release(ch);
+  channels.play(ch, sources.playable(t), { fade, position, loop });
+}
+
+// Zuletzt gespielt merken (für das Aufräumen) – bei jedem neuen Play auf einem Kanal.
+const lastPlayIds = {};
+channels.onChange(({ channels: chs }) => {
+  for (const [id, c] of Object.entries(chs)) {
+    if (!c.playId || lastPlayIds[id] === c.playId) continue;
+    lastPlayIds[id] = c.playId;
+    const t = library.get(c.track?.id);
+    if (t) library.update(t.id, { lastPlayedAt: Date.now(), playCount: (t.playCount ?? 0) + 1 });
+  }
+});
 startBackups({ dataDir: DATA_DIR, keep: +(env.BACKUP_KEEP || 14) });
 
 // Externe Tracks ohne bekannte Länge (z. B. ältere Tabletop-Audio-Einträge) im Hintergrund nachmessen –
@@ -164,11 +197,15 @@ api.post("/sessions/revoke-all", (_req, res) => {
 // ---------- Bibliothek ----------
 
 api.get("/state", (_req, res) => res.json(channels.snapshot()));
-api.get("/tracks", (_req, res) => res.json(library.list()));
+api.get("/tracks", (_req, res) => {
+  const stale = new Set(cleanup.candidates().map((t) => t.id));
+  res.json(library.list().map((t) => ({ ...t, stale: stale.has(t.id) })));
+});
 
 api.patch("/tracks/:id", (req, res) => {
-  const { title, kind, tags } = req.body ?? {};
+  const { title, kind, tags, pinned } = req.body ?? {};
   const patch = {};
+  if (pinned != null) patch.pinned = !!pinned;
   if (typeof title === "string" && title.trim()) patch.title = title.trim().slice(0, 200);
   if (kind) patch.kind = kindOf(kind);
   if (Array.isArray(tags)) patch.tags = tags.slice(0, 20).map((t) => String(t).slice(0, 40));
@@ -180,9 +217,7 @@ api.patch("/tracks/:id", (req, res) => {
 
 api.delete("/tracks/:id", (req, res) => {
   if (!library.get(req.params.id)) throw httpError(404, "Track nicht gefunden");
-  player.onTrackGone(req.params.id);
-  playlists.removeTrack(req.params.id);
-  library.remove(req.params.id);
+  deleteTrack(req.params.id);
   res.json({ ok: true });
 });
 
@@ -237,10 +272,8 @@ api.post("/sources/:id/add", upload.array("files", 50), async (req, res) => {
   }
 
   const first = result.tracks[0];
-  if (result.play && first && first.status !== "error") {
-    const loop = player.release(first.kind);
-    channels.play(first.kind, sources.playable(first), { loop });
-  }
+  if (result.play && first && first.status !== "error") playTrack(first.kind, first);
+  else for (const t of result.tracks) if (t.status === "archived") sources.restore(t); // erneut hinzugefügt
   res.json(result.tracks);
 });
 
@@ -254,9 +287,7 @@ api.post("/channels/:ch/:action", (req, res) => {
     case "play": {
       const t = library.get(body.trackId);
       if (!t) throw httpError(404, "Track nicht gefunden");
-      if (t.status === "error") throw httpError(409, `Track defekt: ${t.error}`);
-      const loop = player.release(ch);
-      channels.play(ch, sources.playable(t), { fade: body.fade, position: +body.position || 0, loop });
+      playTrack(ch, t, { fade: body.fade, position: +body.position || 0 });
       break;
     }
     case "stop": {
@@ -311,6 +342,32 @@ api.post("/playlists/:id/tracks", (req, res) => {
 api.delete("/playlists/:id", (req, res) => {
   if (!playlists.remove(req.params.id)) throw httpError(404, "Playlist nicht gefunden");
   res.json({ ok: true });
+});
+
+// ---------- Aufräumen ----------
+
+api.get("/cleanup", (_req, res) => {
+  res.json({
+    settings: cleanup.settings,
+    modes: CLEANUP_MODES,
+    stats: cleanup.stats(),
+    candidates: cleanup.candidates().map((t) => ({
+      id: t.id, title: t.title, source: t.source, lastUsed: cleanup.lastUsed(t),
+      size: cleanup.fileSize(t), archivable: cleanup.canArchive(t),
+    })),
+  });
+});
+
+api.put("/cleanup/settings", (req, res) => {
+  const settings = cleanup.updateSettings(req.body ?? {});
+  broadcast({ type: "library" }); // Markierungen neu berechnen lassen
+  res.json(settings);
+});
+
+api.post("/cleanup/run", (req, res) => {
+  const { action, ids } = req.body ?? {};
+  if (action !== "archive" && action !== "delete") throw httpError(400, "Unbekannte Aktion");
+  res.json(cleanup.run(action, Array.isArray(ids) ? ids.map(String) : undefined));
 });
 
 app.use("/api", api);

@@ -68,6 +68,7 @@ export class SourceRegistry {
         fields: src.fields ?? [],
         actions: src.actions ?? [{ id: "add", label: "Hinzufügen", primary: true }],
         browsable: typeof src.browse === "function",
+        restorable: typeof src.restore === "function",
         credit: src.credit ?? null,
       }))
       .sort((a, b) => a.order - b.order || a.label.localeCompare(b.label));
@@ -92,6 +93,22 @@ export class SourceRegistry {
     if (typeof src.browse !== "function") throw this.core.httpError(404, "Diese Quelle hat keinen Katalog");
     const items = await src.browse({ query: String(query ?? "") }, ctx);
     return (items ?? []).slice(0, 200);
+  }
+
+  /** Kann die Quelle einen archivierten Track (Datei aufgeräumt) neu laden? */
+  canRestore(track) {
+    return typeof this.sources.get(track.source)?.src.restore === "function";
+  }
+
+  /** Archivierten Track neu laden; er ist danach sofort (während des Imports) abspielbar. */
+  restore(track) {
+    if (track.status !== "archived") return track;
+    const s = this.sources.get(track.source);
+    if (typeof s?.src.restore !== "function") {
+      throw this.core.httpError(409, `„${track.title}“ wurde aufgeräumt und kann nicht neu geladen werden`);
+    }
+    s.src.restore(track, s.ctx);
+    return this.core.library.get(track.id);
   }
 
   /** Abspiel-Infos für einen Track (lokal, extern oder von der Quelle aufgelöst). */

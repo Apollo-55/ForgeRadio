@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 
-const EDITABLE = ["title", "kind", "tags", "duration", "status", "error", "file", "url", "live", "data"];
+const EDITABLE = ["title", "kind", "tags", "duration", "status", "error", "file", "url", "live", "data", "pinned", "lastPlayedAt", "playCount"];
 
 export class Library {
   constructor(dataDir) {
@@ -59,9 +59,12 @@ export class Library {
       live: !!data.live,                // nicht spulbar (Streams)
       duration: data.duration ?? null,  // Sekunden
       tags: data.tags ?? [],
-      status: data.status ?? "ready",   // ready | importing | error
+      status: data.status ?? "ready",   // ready | importing | error | archived (Datei aufgeräumt)
       error: null,
       data: data.data ?? {},            // quellspezifische Zusatzinfos
+      pinned: false,                    // vom Aufräumen ausgenommen
+      lastPlayedAt: null,
+      playCount: 0,
       createdAt: Date.now(),
     };
     this.tracks.set(track.id, track);

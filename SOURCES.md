@@ -45,6 +45,12 @@ export default {
     return [{ title: "…", subtitle: "…", image: null, kind: "ambience", input: { url: "…" } }];
   },
 
+  // Optional: aufgeräumten (archivierten) Track neu laden. Ohne restore() können Tracks
+  // dieser Quelle beim Aufräumen nur gelöscht, nicht archiviert werden.
+  restore(track, ctx) {
+    ctx.import(track, { url: track.data.origin });
+  },
+
   // Optional: Abspiel-URL erst beim Abspielen bestimmen (z. B. ablaufende, signierte Links).
   resolve(track, ctx) {
     return { url: track.url, live: false };
@@ -94,8 +100,12 @@ export default {
   async add({ input, kind }, ctx) {
     const url = input.url.trim();
     const track = ctx.createTrack({ title: new URL(url).hostname + " …", kind, status: "importing", data: { origin: url } });
-    ctx.import(track, { command: "yt-dlp", args: ["--no-playlist", "-q", "-f", "bestaudio/best", "-o", "-", url] });
+    this.restore(track, ctx);
     return track;
+  },
+  restore(track, ctx) {
+    const args = ["--no-playlist", "-q", "-f", "bestaudio/best", "-o", "-", track.data.origin];
+    ctx.import(track, { command: "yt-dlp", args });
   },
 };
 ```
