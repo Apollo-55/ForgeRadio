@@ -129,17 +129,22 @@ app.use((_req, res, next) => {
   next();
 });
 
-const UI_CSP = [
-  "default-src 'self'",
-  "script-src 'self'",
-  "style-src 'self'",
-  "img-src 'self' data: https:",
-  "connect-src 'self' ws: wss:",
-  "media-src 'self' https: http:", // Vorhören externer Tracks (Tabletop Audio, Streams)
-  "frame-ancestors 'none'",
-  "base-uri 'none'",
-  "form-action 'self'",
-].join("; ");
+// Über HTTPS (laut Reverse-Proxy) nur HTTPS-Inhalte zulassen und http://-Adressen hochstufen,
+// damit Chrome nie „Nicht sicher“ wegen Mixed Content anzeigt. Lokal per http://…:3000 bleibt alles erlaubt.
+function uiCsp(secure) {
+  return [
+    "default-src 'self'",
+    "script-src 'self'",
+    "style-src 'self'",
+    "img-src 'self' data: https:",
+    secure ? "connect-src 'self' wss:" : "connect-src 'self' ws: wss:",
+    secure ? "media-src 'self' https:" : "media-src 'self' https: http:", // Vorhören externer Tracks
+    "frame-ancestors 'none'",
+    "base-uri 'none'",
+    "form-action 'self'",
+    ...(secure ? ["upgrade-insecure-requests"] : []),
+  ].join("; ");
+}
 
 app.use(express.json({ limit: "100kb" }));
 
@@ -441,7 +446,11 @@ app.use(express.static(path.join(__dirname, "../public"), {
   index: "index.html",
   // no-cache = immer beim Server nachfragen (per ETag, kostet kaum etwas) → nach einem Update
   // lädt der Browser sofort die neue Oberfläche statt einer zwischengespeicherten.
-  setHeaders: (res) => res.set({ "Content-Security-Policy": UI_CSP, "X-Frame-Options": "DENY", "Cache-Control": "no-cache" }),
+  setHeaders: (res) => res.set({
+    "Content-Security-Policy": uiCsp(res.req.secure),
+    "X-Frame-Options": "DENY",
+    "Cache-Control": "no-cache",
+  }),
 }));
 
 app.use((err, _req, res, _next) => {
