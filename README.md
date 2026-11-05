@@ -176,6 +176,7 @@ YouTube-Importe belegen Platz, je nach Länge etwa 1 MB pro Minute. Unter **„S
 * **`EACCES: permission denied` für `/data`:** Ab v0.4.1 korrigiert der Container die Rechte an `./data` beim Start selbst. Soll `./data` deinem Server-Benutzer gehören statt UID 1000, setze in `docker-compose.override.yml` `PUID`/`PGID` auf die Werte von `id -u` und `id -g`.
 * **`git pull` meldet, dass lokale Änderungen an `docker-compose.yml` überschrieben würden:** Übertrage deine Werte nach `docker-compose.override.yml` (siehe Abschnitt 1) und setze die Datei dann mit `git checkout -- docker-compose.yml` zurück.
 * **Anmeldung schlägt trotz richtigem Passwort fehl:** Mit `docker compose exec foundry-radio printenv RADIO_PASSWORD RADIO_PASSWORD_HASH` prüfen, was der Container wirklich kennt. Ist der Hash gesetzt, gilt nur der Hash.
+* **Neue Funktion nach einem Update nicht zu sehen:** Oben links neben „Foundry Radio“ steht die laufende Version. Ist sie alt, wurde der Container nicht neu gebaut: `git pull && docker compose up -d --build`. Ist die Web-App beim Update offen, erscheint oben ein Hinweis „Neue Version … Jetzt neu laden“.
 * **Logs:** `docker compose logs -f foundry-radio`
 
 ## Aufbau

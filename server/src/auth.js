@@ -81,11 +81,17 @@ export class Auth {
 
   #save() {
     clearTimeout(this.saveTimer);
-    this.saveTimer = setTimeout(() => {
-      const tmp = this.file + ".tmp";
-      fs.writeFileSync(tmp, JSON.stringify(Object.fromEntries(this.sessions)), { mode: 0o600 });
-      fs.renameSync(tmp, this.file);
-    }, 500);
+    this.saveTimer = setTimeout(() => this.flush(), 500);
+  }
+
+  /** Ausstehende Änderungen sofort schreiben (auch beim Beenden des Servers). */
+  flush() {
+    if (!this.saveTimer) return;
+    clearTimeout(this.saveTimer);
+    this.saveTimer = null;
+    const tmp = this.file + ".tmp";
+    fs.writeFileSync(tmp, JSON.stringify(Object.fromEntries(this.sessions)), { mode: 0o600 });
+    fs.renameSync(tmp, this.file);
   }
 
   verifyPassword(pw) {

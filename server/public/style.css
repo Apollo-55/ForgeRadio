@@ -256,3 +256,12 @@ body.previewing .toast { bottom: 96px; }
   body.previewing main { padding-bottom: 150px; }
   body.previewing .toast { bottom: 150px; }
 }
+
+/* Version & Update-Hinweis */
+.version { font-size: 0.75rem; font-weight: 400; color: var(--muted); }
+.update {
+  position: fixed; top: 12px; left: 50%; transform: translateX(-50%); z-index: 20;
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: center;
+  background: var(--panel-2); border: 1px solid var(--accent); border-radius: 8px; padding: 8px 14px;
+  max-width: calc(100% - 32px); box-shadow: 0 6px 24px rgba(0,0,0,.4);
+}

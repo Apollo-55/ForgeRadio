@@ -7,6 +7,7 @@ let tracks = [];
 let state = null;          // { music: {...}, ambience: {...} }
 let clockOffset = 0;       // serverZeit - lokaleZeit
 let sourceList = [];
+let loadedVersion = null; // Version, mit der diese Seite geladen wurde
 let playlists = [];
 const openPlaylists = new Set(); // aufgeklappte Playlists (bleiben beim Neuzeichnen offen)
 const sourceLabel = (id) => sourceList.find((s) => s.id === id)?.label ?? id;
@@ -87,6 +88,7 @@ function connectWs() {
   ws = new WebSocket(url);
   ws.onopen = () => {
     $("#conn").classList.add("ok");
+    checkVersion();
     ws.send(JSON.stringify({ type: "ping", t0: Date.now() }));
   };
   ws.onclose = () => {
@@ -111,6 +113,18 @@ function connectWs() {
       loadPlaylists().catch(() => {});
     }
   };
+}
+
+/** Nach einem Server-Update (Neuverbindung) auf Neuladen hinweisen. */
+async function checkVersion() {
+  try {
+    const { version } = await (await fetch("api/health")).json();
+    if (loadedVersion && version && version !== loadedVersion) {
+      const el = $("#update");
+      el.querySelector("span").textContent = `Neue Version v${version} ist da (geladen: v${loadedVersion}).`;
+      el.hidden = false;
+    }
+  } catch {}
 }
 
 /* ---------------- Decks ---------------- */
@@ -824,7 +838,9 @@ pv.audio.addEventListener("error", () => {
 
 async function start() {
   try {
-    await api("session");
+    const session = await api("session");
+    loadedVersion ??= session.version;
+    $("#version").textContent = `v${loadedVersion}`;
   } catch {
     showLogin();
     return;

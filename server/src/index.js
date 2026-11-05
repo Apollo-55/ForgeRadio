@@ -19,6 +19,7 @@ import { PlaylistStore, PlaylistPlayer } from "./playlists.js";
 import { Cleanup, MODES as CLEANUP_MODES } from "./cleanup.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const VERSION = JSON.parse(fs.readFileSync(path.join(__dirname, "../package.json"), "utf8")).version;
 const execFileP = promisify(execFile);
 
 const env = process.env;
@@ -144,7 +145,7 @@ app.use(express.json({ limit: "100kb" }));
 
 // ---------- Anmeldung ----------
 
-app.get("/api/health", (_req, res) => res.json({ ok: true }));
+app.get("/api/health", (_req, res) => res.json({ ok: true, version: VERSION }));
 
 // Gegen CSRF: Cookies sind SameSite=Strict, zusätzlich müssen ändernde Anfragen
 // diesen Header tragen (kann ein fremdes Formular nicht setzen).
@@ -188,7 +189,7 @@ api.use((req, _res, next) => {
   next();
 });
 
-api.get("/session", (_req, res) => res.json({ ok: true }));
+api.get("/session", (_req, res) => res.json({ ok: true, version: VERSION }));
 
 api.post("/sessions/revoke-all", (_req, res) => {
   auth.revokeAll();
@@ -438,7 +439,9 @@ app.get("/module/foundry-radio.zip", async (req, res) => {
 
 app.use(express.static(path.join(__dirname, "../public"), {
   index: "index.html",
-  setHeaders: (res) => res.set({ "Content-Security-Policy": UI_CSP, "X-Frame-Options": "DENY" }),
+  // no-cache = immer beim Server nachfragen (per ETag, kostet kaum etwas) → nach einem Update
+  // lädt der Browser sofort die neue Oberfläche statt einer zwischengespeicherten.
+  setHeaders: (res) => res.set({ "Content-Security-Policy": UI_CSP, "X-Frame-Options": "DENY", "Cache-Control": "no-cache" }),
 }));
 
 app.use((err, _req, res, _next) => {
@@ -486,11 +489,21 @@ setInterval(() => {
 }, 30_000).unref();
 
 server.listen(PORT, () => {
-  console.log(`foundry-radio läuft auf Port ${PORT} (Daten: ${DATA_DIR})`);
+  console.log(`foundry-radio v${VERSION} läuft auf Port ${PORT} (Daten: ${DATA_DIR})`);
   if (!PUBLIC_URL) console.log("Hinweis: PUBLIC_URL nicht gesetzt – Modul-Manifest nutzt die Request-Adresse.");
   if (env.RADIO_PASSWORD && !env.RADIO_PASSWORD_HASH) {
     console.log("Hinweis: Passwort steht im Klartext in der Konfiguration – RADIO_PASSWORD_HASH ist sicherer (siehe README).");
   }
 });
 
-for (const sig of ["SIGINT", "SIGTERM"]) process.on(sig, () => server.close(() => process.exit(0)));
+// Sauber beenden: Die Foundry-Clients halten ihre WebSocket-Verbindung dauerhaft offen –
+// ohne sie aktiv zu schließen, würde server.close() ewig warten (docker stop bräuchte 10 s + SIGKILL).
+function shutdown() {
+  auth.flush();
+  for (const ws of wss.clients) ws.close(1001, "Server startet neu");
+  wss.close();
+  server.close(() => process.exit(0));
+  server.closeAllConnections?.();
+  setTimeout(() => process.exit(0), 3000).unref();
+}
+for (const sig of ["SIGINT", "SIGTERM"]) process.on(sig, shutdown);
