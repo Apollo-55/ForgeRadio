@@ -37,6 +37,7 @@ try {
   auth = new Auth({ dataDir: DATA_DIR, password: env.RADIO_PASSWORD, passwordHash: env.RADIO_PASSWORD_HASH });
 } catch (err) {
   console.error(err.message + " – Abbruch.");
+  console.error("Tipp: Einstellungen gehören in docker-compose.override.yml (Vorlage: docker-compose.override.example.yml).");
   process.exit(1);
 }
 

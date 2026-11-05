@@ -11,7 +11,13 @@ Eine Radio-Web-App für Foundry VTT v13. Du wählst die Musik in einer eigenen O
 
 ## 1. Container starten
 
-Kopiere den Ordner auf den Server, auf dem Foundry läuft, und trage in `docker-compose.yml` zwei Werte ein:
+Klone das Repository auf den Server, auf dem Foundry läuft, und lege deine eigene Einstellungsdatei an:
+
+```bash
+cp docker-compose.override.example.yml docker-compose.override.yml
+```
+
+Trage in `docker-compose.override.yml` mindestens zwei Werte ein:
 
 * `RADIO_PASSWORD`: das Passwort für die Web-App
 * `PUBLIC_URL`: die öffentliche HTTPS-Adresse des Radios, z. B. `https://radio.example.com`
@@ -19,6 +25,8 @@ Kopiere den Ordner auf den Server, auf dem Foundry läuft, und trage in `docker-
 ```bash
 docker compose up -d --build
 ```
+
+> **`docker-compose.yml` bitte nicht bearbeiten.** Alle eigenen Einstellungen (Passwort, Adresse, Port, Netzwerk) gehören in `docker-compose.override.yml`. Docker Compose liest diese Datei automatisch mit ein, Git ignoriert sie, und `git pull` lässt sie in Ruhe. Was am Ende gilt, zeigt `docker compose config`. Nach Änderungen immer `docker compose up -d` ausführen: ein `restart` übernimmt keine neuen Werte.
 
 Die Bibliothek und alle Audiodateien liegen in `./data`.
 
@@ -56,7 +64,7 @@ radio.example.com {
 }
 ```
 
-Läuft dein Proxy selbst in Docker (Traefik, Nginx Proxy Manager …), hänge den Container an dessen Netzwerk (siehe Kommentar in `docker-compose.yml`) und leite die Subdomain auf `foundry-radio:3000`.
+Läuft dein Proxy selbst in Docker (Traefik, Nginx Proxy Manager …), hänge den Container an dessen Netzwerk (siehe Kommentar in `docker-compose.override.yml`) und leite die Subdomain auf `foundry-radio:3000`.
 
 ## 3. Modul in Foundry installieren
 
@@ -106,7 +114,7 @@ Bei jedem Track wählst du „▶ Musik“ oder „▶ Ambience“. Läuft auf d
   ```bash
   docker compose run --rm foundry-radio node server/src/hash-password.js
   ```
-  Den ausgegebenen Wert als `RADIO_PASSWORD_HASH` in `docker-compose.yml` eintragen, `RADIO_PASSWORD` entfernen und mit `docker compose up -d` neu starten.
+  Den ausgegebenen Wert als `RADIO_PASSWORD_HASH` in `docker-compose.override.yml` eintragen, `RADIO_PASSWORD` entfernen und mit `docker compose up -d` neu starten.
 * **Schutz gegen Passwort-Raten:** Nach 10 Fehlversuchen pro IP ist der Login 15 Minuten gesperrt. Damit die echte IP ankommt, muss der Reverse-Proxy `X-Forwarded-For` setzen (nginx: `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;`).
 * **Weitere Maßnahmen:** CSRF-Schutz, Content-Security-Policy, Begrenzung der Anfragen pro Minute; der Container läuft ohne Root-Rechte.
 * **Öffentlich lesbar** sind nur der Wiedergabestatus (WebSocket) und die Audiodateien unter nicht erratbaren Adressen. Das brauchen die Spieler-Clients.
@@ -142,7 +150,7 @@ YouTube-Importe belegen Platz, je nach Länge etwa 1 MB pro Minute. Unter **„S
 * **Server in Rechenzentren** (Hetzner, Netcup, AWS …) werden von YouTube oft geblockt. Die Meldung in der Bibliothek lautet dann: *„YouTube blockiert diesen Server (Bot-Erkennung)“*. Abhilfe:
   1. Exportiere mit einer Browser-Erweiterung wie „Get cookies.txt LOCALLY“ die YouTube-Cookies eines **Zweit-Google-Kontos**, nicht deines Hauptkontos.
   2. Lege die Datei als `./data/cookies.txt` ab.
-  3. Aktiviere in `docker-compose.yml` die Zeile `YTDLP_COOKIES: "/data/cookies.txt"` und starte mit `docker compose up -d` neu.
+  3. Aktiviere in `docker-compose.override.yml` die Zeile `YTDLP_COOKIES: "/data/cookies.txt"` und starte mit `docker compose up -d` neu.
 * yt-dlp aktualisiert sich bei jedem Containerstart selbst (`YTDLP_AUTO_UPDATE`). Wenn Importe plötzlich scheitern, hilft oft schon `docker compose restart`.
 
 ## Einstellungen (Umgebungsvariablen)
@@ -165,7 +173,9 @@ YouTube-Importe belegen Platz, je nach Länge etwa 1 MB pro Minute. Unter **„S
 * **Spieler hören nichts:** Ist das Modul aktiv? Steht in der Browser-Konsole (F12) „Foundry Radio | verbunden mit …“? Ist der Playlist-Regler des Spielers über 0? Hat der Spieler einmal ins Fenster geklickt? Browser erlauben Ton erst nach einer Interaktion; das Modul meldet das mit einem Hinweis.
 * **Roter Punkt am Radio-Button:** Der Proxy reicht vermutlich keine WebSockets durch (`Upgrade`/`Connection`-Header).
 * **„Mixed Content“-Fehler:** Das Radio läuft über `http://`, Foundry über `https://`. Richte HTTPS ein (Abschnitt 2).
-* **`EACCES: permission denied` für `/data`:** Ab v0.4.1 korrigiert der Container die Rechte an `./data` beim Start selbst. Soll `./data` deinem Server-Benutzer gehören statt UID 1000, setze in `docker-compose.yml` `PUID`/`PGID` auf die Werte von `id -u` und `id -g`.
+* **`EACCES: permission denied` für `/data`:** Ab v0.4.1 korrigiert der Container die Rechte an `./data` beim Start selbst. Soll `./data` deinem Server-Benutzer gehören statt UID 1000, setze in `docker-compose.override.yml` `PUID`/`PGID` auf die Werte von `id -u` und `id -g`.
+* **`git pull` meldet, dass lokale Änderungen an `docker-compose.yml` überschrieben würden:** Übertrage deine Werte nach `docker-compose.override.yml` (siehe Abschnitt 1) und setze die Datei dann mit `git checkout -- docker-compose.yml` zurück.
+* **Anmeldung schlägt trotz richtigem Passwort fehl:** Mit `docker compose exec foundry-radio printenv RADIO_PASSWORD RADIO_PASSWORD_HASH` prüfen, was der Container wirklich kennt. Ist der Hash gesetzt, gilt nur der Hash.
 * **Logs:** `docker compose logs -f foundry-radio`
 
 ## Aufbau

@@ -1,0 +1,33 @@
+# Vorlage für deine eigenen Einstellungen.
+#
+#   cp docker-compose.override.example.yml docker-compose.override.yml
+#
+# docker-compose.override.yml wird von Git ignoriert und bei `git pull` nie verändert.
+# Docker Compose liest sie automatisch zusätzlich zu docker-compose.yml ein.
+# Nach Änderungen: docker compose up -d   (ein „restart“ übernimmt keine neuen Werte!)
+services:
+  foundry-radio:
+    environment:
+      # Pflicht: eins von beiden
+      RADIO_PASSWORD: "bitte-aendern"
+      # RADIO_PASSWORD_HASH: "scrypt$$32768$$…"   # sicherer, siehe README („$“ als „$$“ schreiben)
+
+      PUBLIC_URL: "https://radio.example.com"     # öffentliche HTTPS-Adresse des Radios
+
+      # Optional
+      # PUID: "1000"                              # Benutzer-/Gruppen-ID für ./data (id -u / id -g)
+      # PGID: "1000"
+      # MAX_UPLOAD_MB: "300"
+      # BACKUP_KEEP: "14"
+      # YTDLP_COOKIES: "/data/cookies.txt"        # nur bei YouTube-Bot-Sperre (siehe README)
+
+    # Anderer Port? „!override“ ersetzt den Port aus docker-compose.yml, statt ihn zu ergänzen:
+    # ports: !override
+    #   - "127.0.0.1:3001:3000"
+
+    # Läuft dein Reverse-Proxy in Docker, den Container an dessen Netzwerk hängen:
+    # networks: [proxy]
+
+# networks:
+#   proxy:
+#     external: true
