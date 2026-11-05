@@ -79,6 +79,10 @@ Für dich als GM erscheint im Playlist-Tab ein Button **„Radio“** mit einem 
 * **Stream-Link:** direkte Audio-URLs oder Webradio-Streams (Icecast/Shoutcast). Webseiten-Links funktionieren nicht.
 * **Tabletop Audio:** Katalog durchsuchen, dann ▶ für sofort spielen oder „+“ für die Bibliothek.
 
+### Vorhören
+
+Mit 🎧 bei einem Track (in der Bibliothek, in Playlists und im Tabletop-Audio-Katalog) hörst du ihn **nur in deinem Browser** an. Die Spieler bekommen davon nichts mit, und die Kanäle Musik und Ambience laufen unverändert weiter. Unten erscheint eine Leiste mit Pause, Spulen und einer eigenen Lautstärke. Ein zweiter Klick auf 🎧, ✕ oder **Esc** beendet das Vorhören.
+
 ### Playlists
 
 * **Anlegen:** „+ Neue Playlist“ oder bei einem Track in der Bibliothek „+ Playlist“ → „Neue Playlist …“.

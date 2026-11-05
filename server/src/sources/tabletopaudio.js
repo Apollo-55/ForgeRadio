@@ -45,6 +45,7 @@ export default {
         subtitle: [t.type, t.genre, t.description].filter(Boolean).join(" · "),
         image: t.image,
         kind: /music/i.test(t.type) ? "music" : "ambience",
+        preview: t.url,
         input: { url: t.url, title: t.title, tags: t.tags.join(",") },
       }));
   },

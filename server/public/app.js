@@ -273,6 +273,7 @@ function renderTracks() {
         </div>
       </div>
       <div class="actions">
+        ${pvButton(`t:${t.id}`, t.title, trackUrl(t), { live: t.live, disabled: !canPreview(t) })}
         <button class="small play-m" data-play="music" title="Auf Kanal Musik spielen">▶ Musik</button>
         <button class="small play-a" data-play="ambience" title="Auf Kanal Ambience spielen">▶ Ambience</button>
         <select class="small add-pl" title="Zu Playlist hinzufügen" ${t.live ? "disabled" : ""}>
@@ -511,6 +512,7 @@ function renderPlaylists() {
         <span class="grip" title="Ziehen zum Sortieren">⋮⋮</span>
         <span class="t">${esc(t.title)}${t.status === "error" ? ' <span class="err">⚠</span>' : ""}</span>
         <span class="muted">${fmt(t.duration)}</span>
+        ${pvButton(`t:${t.id}`, t.title, trackUrl(t), { live: t.live, disabled: !canPreview(t), cls: "icon-s" })}
         <button class="small icon-s" data-up title="Nach oben" ${i === 0 ? "disabled" : ""}>↑</button>
         <button class="small icon-s" data-down title="Nach unten" ${i === items.length - 1 ? "disabled" : ""}>↓</button>
         <button class="small icon-s" data-from title="Playlist ab hier auf ${CHANNEL_LABEL[activeOn ?? p.kind]} spielen">▶</button>
@@ -710,6 +712,7 @@ function renderBrowse(src, list, items) {
     li.innerHTML = `
       ${item.image ? `<img src="${esc(item.image)}" alt="" loading="lazy">` : ""}
       <div class="meta"><div>${esc(item.title)}</div><div>${esc(item.subtitle ?? "")}</div></div>
+      ${item.preview ? pvButton(`b:${src.id}:${item.preview}`, item.title, item.preview) : ""}
       <button class="small" data-add>+ Hinzufügen</button>
       <button class="small ${item.kind === "ambience" ? "play-a" : "play-m"}" data-play title="Hinzufügen und auf ${CHANNEL_LABEL[item.kind ?? "music"]} spielen">▶</button>`;
     $("[data-add]", li).onclick = run(async (e) => {
@@ -723,6 +726,99 @@ function renderBrowse(src, list, items) {
     return li;
   }));
 }
+
+/* ---------------- Vorhören (nur in diesem Browser) ---------------- */
+
+const pv = { audio: new Audio(), key: null, live: false };
+pv.audio.preload = "auto";
+try {
+  const v = parseFloat(localStorage.getItem("fr-preview-volume"));
+  if (v >= 0 && v <= 1) pv.audio.volume = v;
+} catch {}
+$("#pv-vol").value = pv.audio.volume;
+
+const trackUrl = (t) => (t.file || t.status === "importing" ? `media/${t.id}` : t.url);
+const canPreview = (t) => t.status !== "error" && t.status !== "archived" && !!trackUrl(t);
+
+function pvButton(key, title, url, { live = false, disabled = false, cls = "" } = {}) {
+  const tip = disabled ? "Vorhören nicht möglich (aufgeräumt oder defekt)" : "Vorhören – nur für dich, die Spieler hören nichts";
+  return `<button class="small pv ${cls} ${pv.key === key ? "active" : ""}" data-pv="${esc(key)}" data-pv-title="${esc(title)}"
+    data-pv-url="${esc(url ?? "")}" ${live ? "data-pv-live" : ""} title="${tip}" ${disabled ? "disabled" : ""}>🎧</button>`;
+}
+
+function syncPvButtons() {
+  for (const b of $$("[data-pv]")) b.classList.toggle("active", b.dataset.pv === pv.key);
+  $("#pv-toggle").textContent = pv.audio.paused ? "▶" : "⏸";
+}
+
+function startPreview(key, title, url, live) {
+  pv.key = key;
+  pv.live = live;
+  pv.audio.src = url;
+  pv.audio.play().catch((e) => {
+    // Ladefehler meldet der "error"-Handler unten verständlicher.
+    if (e.name === "NotAllowedError") toast("Der Browser blockiert die Wiedergabe – bitte noch einmal klicken.", true);
+  });
+  $("#pv-title").textContent = title;
+  $("#pv-bar").value = 0;
+  $("#pv-pos").textContent = "0:00";
+  $("#preview").hidden = false;
+  document.body.classList.add("previewing");
+  syncPvButtons();
+}
+
+function stopPreview() {
+  pv.key = null;
+  pv.audio.pause();
+  pv.audio.removeAttribute("src");
+  pv.audio.load(); // bricht Downloads/Streams ab
+  $("#preview").hidden = true;
+  document.body.classList.remove("previewing");
+  syncPvButtons();
+}
+
+// Ein Klick-Handler für alle 🎧-Buttons, auch nach dem Neuzeichnen von Listen.
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-pv]");
+  if (!b || b.disabled) return;
+  if (pv.key === b.dataset.pv) return stopPreview();
+  startPreview(b.dataset.pv, b.dataset.pvTitle, b.dataset.pvUrl, b.hasAttribute("data-pv-live"));
+});
+
+$("#pv-toggle").addEventListener("click", () => {
+  if (pv.audio.paused) pv.audio.play().catch(() => {});
+  else pv.audio.pause();
+});
+$("#pv-close").addEventListener("click", stopPreview);
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && pv.key && !e.target.closest("input, textarea, select")) stopPreview();
+});
+$("#pv-vol").addEventListener("input", (e) => {
+  pv.audio.volume = +e.target.value;
+  try { localStorage.setItem("fr-preview-volume", e.target.value); } catch {}
+});
+
+const pvBar = $("#pv-bar");
+let pvSeeking = false;
+pvBar.addEventListener("input", () => { pvSeeking = true; $("#pv-pos").textContent = fmt(+pvBar.value); });
+pvBar.addEventListener("change", () => { pvSeeking = false; pv.audio.currentTime = +pvBar.value; });
+
+for (const ev of ["play", "pause", "ended"]) pv.audio.addEventListener(ev, syncPvButtons);
+pv.audio.addEventListener("loadedmetadata", () => {
+  const d = pv.audio.duration;
+  const seekable = !pv.live && Number.isFinite(d);
+  pvBar.disabled = !seekable;
+  pvBar.max = seekable ? d : 1;
+  $("#pv-dur").textContent = seekable ? fmt(d) : "live";
+});
+pv.audio.addEventListener("timeupdate", () => {
+  if (pvSeeking) return;
+  $("#pv-pos").textContent = fmt(pv.audio.currentTime);
+  if (!pvBar.disabled) pvBar.value = pv.audio.currentTime;
+});
+pv.audio.addEventListener("error", () => {
+  if (pv.key) toast("Vorhören nicht möglich: Die Audioquelle ist nicht erreichbar oder das Format wird nicht unterstützt.", true);
+});
 
 /* ---------------- Start ---------------- */
 

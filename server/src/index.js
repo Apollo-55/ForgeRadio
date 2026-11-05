@@ -133,6 +133,7 @@ const UI_CSP = [
   "style-src 'self'",
   "img-src 'self' data: https:",
   "connect-src 'self' ws: wss:",
+  "media-src 'self' https: http:", // Vorhören externer Tracks (Tabletop Audio, Streams)
   "frame-ancestors 'none'",
   "base-uri 'none'",
   "form-action 'self'",

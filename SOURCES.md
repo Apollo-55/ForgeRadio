@@ -42,7 +42,8 @@ export default {
   // Optional: Katalog durchsuchen → Liste mit „+ Hinzufügen“ und „▶“.
   // „input“ jedes Eintrags wird beim Klick an add() übergeben.
   async browse({ query }, ctx) {
-    return [{ title: "…", subtitle: "…", image: null, kind: "ambience", input: { url: "…" } }];
+    // preview (optional): Audio-URL für den 🎧-Button zum Vorhören im Browser des GM
+    return [{ title: "…", subtitle: "…", image: null, kind: "ambience", preview: "https://…", input: { url: "…" } }];
   },
 
   // Optional: aufgeräumten (archivierten) Track neu laden. Ohne restore() können Tracks
