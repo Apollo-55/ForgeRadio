@@ -29,7 +29,8 @@ ENV NODE_ENV=production \
 
 RUN mkdir -p /data && chown node:node /data
 VOLUME /data
-USER node
+# Kein "USER node": das Entrypoint-Skript korrigiert die Rechte an /data und wechselt dann
+# selbst zum Benutzer PUID/PGID (Standard 1000).
 EXPOSE 3000
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s \

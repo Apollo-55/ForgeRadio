@@ -153,6 +153,7 @@ YouTube-Importe belegen Platz, je nach Länge etwa 1 MB pro Minute. Unter **„S
 | `YTDLP_AUTO_UPDATE` | `true` | yt-dlp beim Start aktualisieren |
 | `SOURCES_DIR` | `/data/sources` | Ordner für eigene Quell-Module |
 | `BACKUP_KEEP` | `14` | Anzahl täglicher Bibliotheks-Backups |
+| `PUID` / `PGID` | `1000` | Benutzer/Gruppe, als die der Server läuft und denen `./data` gehört |
 | `TRUST_PROXY` | private Netze | Welchen Proxys `X-Forwarded-For` geglaubt wird |
 
 ## Fehlersuche
@@ -160,6 +161,7 @@ YouTube-Importe belegen Platz, je nach Länge etwa 1 MB pro Minute. Unter **„S
 * **Spieler hören nichts:** Ist das Modul aktiv? Steht in der Browser-Konsole (F12) „Foundry Radio | verbunden mit …“? Ist der Playlist-Regler des Spielers über 0? Hat der Spieler einmal ins Fenster geklickt? Browser erlauben Ton erst nach einer Interaktion; das Modul meldet das mit einem Hinweis.
 * **Roter Punkt am Radio-Button:** Der Proxy reicht vermutlich keine WebSockets durch (`Upgrade`/`Connection`-Header).
 * **„Mixed Content“-Fehler:** Das Radio läuft über `http://`, Foundry über `https://`. Richte HTTPS ein (Abschnitt 2).
+* **`EACCES: permission denied` für `/data`:** Ab v0.4.1 korrigiert der Container die Rechte an `./data` beim Start selbst. Soll `./data` deinem Server-Benutzer gehören statt UID 1000, setze in `docker-compose.yml` `PUID`/`PGID` auf die Werte von `id -u` und `id -g`.
 * **Logs:** `docker compose logs -f foundry-radio`
 
 ## Aufbau
