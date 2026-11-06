@@ -1,4 +1,4 @@
-# Foundry Radio – Plan
+# ForgeRadio – Plan
 
 Ziel: Eine eigene Radio-Web-App, in der der GM Musik auswählt. Sie läuft synchron bei allen Spielern in Foundry VTT (v13), ohne Playlists und ohne Music Player.
 

@@ -1,5 +1,5 @@
 /**
- * Foundry Radio – Client-Teil.
+ * ForgeRadio – Client-Teil.
  * Jeder Client (GM und Spieler) verbindet sich nur lesend mit dem Radio-Server,
  * bekommt den Kanal-Zustand und spielt ihn synchron in eigenen <audio>-Elementen ab.
  * Foundry-Playlists und der Music Player werden nicht verwendet.
@@ -12,7 +12,7 @@ const CHANNEL_VOLUME_SETTING = {
 const DRIFT_TOLERANCE = 1.5; // Sekunden
 
 const t = (key, data) => (data ? game.i18n.format(`FOUNDRY_RADIO.${key}`, data) : game.i18n.localize(`FOUNDRY_RADIO.${key}`));
-const log = (...a) => console.log("Foundry Radio |", ...a);
+const log = (...a) => console.log("ForgeRadio |", ...a);
 
 /* ------------------------------------------------------------------ */
 /*  Einstellungen                                                     */
@@ -99,7 +99,7 @@ class RadioWindow extends foundry.applications.api.ApplicationV2 {
     id: "foundry-radio-window",
     classes: ["foundry-radio-window"],
     window: {
-      title: "Foundry Radio",
+      title: "ForgeRadio",
       icon: "fa-solid fa-radio",
       resizable: true,
       controls: [{ icon: "fa-solid fa-up-right-from-square", label: "FOUNDRY_RADIO.Window.OpenTab", action: "openTab" }],
@@ -114,7 +114,7 @@ class RadioWindow extends foundry.applications.api.ApplicationV2 {
     const frame = document.createElement("iframe");
     frame.src = `${this.client.serverUrl}/?compact=1`;
     frame.allow = "autoplay";
-    frame.title = "Foundry Radio";
+    frame.title = "ForgeRadio";
     return frame;
   }
 

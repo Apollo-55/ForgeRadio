@@ -1,8 +1,8 @@
 {
   "id": "foundry-radio",
-  "title": "Foundry Radio",
-  "description": "Spielt Musik und Ambience synchron bei allen Spielern ab, gesteuert über die externe Foundry-Radio-Web-App. Ohne Playlists, ohne Music Player.",
-  "version": "0.2.0",
+  "title": "ForgeRadio",
+  "description": "Spielt Musik und Ambience synchron bei allen Spielern ab, gesteuert über die externe ForgeRadio-Web-App. Ohne Playlists, ohne Music Player.",
+  "version": "0.2.1",
   "authors": [
     {
       "name": "Martin Lilienthal"

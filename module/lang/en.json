@@ -7,7 +7,7 @@
       },
       "Enabled": {
         "Name": "Play radio",
-        "Hint": "Play Foundry Radio audio on this device. Volume follows the core Playlist (music) and Ambient (ambience) sliders."
+        "Hint": "Play ForgeRadio audio on this device. Volume follows the core Playlist (music) and Ambient (ambience) sliders."
       },
       "OpenMode": {
         "Name": "Open radio as",
@@ -20,11 +20,11 @@
       "Open": "Open radio web app"
     },
     "Button": "Radio",
-    "NoServer": "Foundry Radio: No server URL configured (module settings).",
-    "MixedContent": "Foundry Radio: Foundry uses HTTPS but the radio server uses HTTP. The browser will block it – please serve the radio over HTTPS.",
-    "Disconnected": "Foundry Radio: Not connected to radio server ({url}).",
-    "Reconnected": "Foundry Radio: Connected.",
-    "ClickToPlay": "Foundry Radio: Click anywhere once so the music is allowed to start.",
+    "NoServer": "ForgeRadio: No server URL configured (module settings).",
+    "MixedContent": "ForgeRadio: Foundry uses HTTPS but the radio server uses HTTP. The browser will block it – please serve the radio over HTTPS.",
+    "Disconnected": "ForgeRadio: Not connected to radio server ({url}).",
+    "Reconnected": "ForgeRadio: Connected.",
+    "ClickToPlay": "ForgeRadio: Click anywhere once so the music is allowed to start.",
     "Window": {
       "OpenTab": "Full view in browser tab"
     }

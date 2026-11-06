@@ -1,4 +1,4 @@
-// Foundry Radio – Web-UI (ohne Build-Schritt).
+// ForgeRadio – Web-UI (ohne Build-Schritt).
 // Die „Hinzufügen“-Tabs werden aus den Quell-Modulen des Servers erzeugt (GET api/sources).
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
