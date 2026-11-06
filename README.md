@@ -78,6 +78,15 @@ Danach das Modul in deiner Welt aktivieren. Die Server-Adresse steht schon im Ma
 
 Für dich als GM erscheint im Playlist-Tab ein Button **„Radio“** mit einem Verbindungspunkt (grün = verbunden), der die Web-App öffnet. Alternativ geht das mit **Alt+R**.
 
+### Radio als Fenster in Foundry
+
+Der Button **„Radio“** im Playlist-Tab und **Alt+R** öffnen die Web-App standardmäßig als **verschiebbares Fenster direkt in Foundry**, in kompakter Ansicht mit Decks, Playlists, Bibliothek und 🎧-Vorhören. Erneut klicken schließt es wieder. „Vollansicht ↗“ öffnet die komplette Web-App im Browser-Tab, z. B. zum Hinzufügen oder Aufräumen. In den Moduleinstellungen kannst du unter „Radio öffnen als“ auch wieder den Browser-Tab wählen.
+
+Damit das Einbetten erlaubt ist, muss das Radio deine Foundry-Adresse kennen:
+
+* Laufen beide unter **derselben Domain** (z. B. `radio.manic-gaming.de` und `foundry.manic-gaming.de`), ist nichts zu tun: Erlaubt sind automatisch alle Subdomains der Domain aus `PUBLIC_URL`.
+* Sonst in `docker-compose.override.yml` `FOUNDRY_URL: "https://deine-foundry-adresse"` eintragen. Liegt Foundry auf einer ganz anderen Domain, kann der Browser das Login-Cookie im Fenster blockieren, wenn er Drittanbieter-Cookies sperrt. Dann bleibt der Browser-Tab.
+
 ## 4. Benutzung
 
 Öffne `https://radio.example.com` und melde dich mit dem Passwort an.
@@ -166,6 +175,7 @@ YouTube-Importe belegen Platz, je nach Länge etwa 1 MB pro Minute. Unter **„S
 | `SOURCES_DIR` | `/data/sources` | Ordner für eigene Quell-Module |
 | `BACKUP_KEEP` | `14` | Anzahl täglicher Bibliotheks-Backups |
 | `PUID` / `PGID` | `1000` | Benutzer/Gruppe, als die der Server läuft und denen `./data` gehört |
+| `FOUNDRY_URL` | Subdomains von `PUBLIC_URL` | Adresse(n) von Foundry, die die Web-App als Fenster einbetten dürfen |
 | `TRUST_PROXY` | private Netze | Welchen Proxys `X-Forwarded-For` geglaubt wird |
 
 ## Fehlersuche

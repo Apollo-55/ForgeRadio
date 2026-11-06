@@ -12,3 +12,7 @@
 }
 .foundry-radio-open.connected .fr-dot { background: #4caf50; }
 .foundry-radio-open.disconnected .fr-dot { background: #e05a47; }
+
+/* Fenster mit der Web-App */
+#foundry-radio-window .window-content { padding: 0; overflow: hidden; }
+#foundry-radio-window iframe { width: 100%; height: 100%; border: 0; display: block; background: #151517; }

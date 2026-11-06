@@ -265,3 +265,19 @@ body.previewing .toast { bottom: 96px; }
   background: var(--panel-2); border: 1px solid var(--accent); border-radius: 8px; padding: 8px 14px;
   max-width: calc(100% - 32px); box-shadow: 0 6px 24px rgba(0,0,0,.4);
 }
+
+/* Kompakte Ansicht (Fenster in Foundry) */
+#full-view { display: none; }
+body.compact #full-view { display: inline-flex; }
+body.compact #backup, body.compact #logout-all, body.compact .add, body.compact .cleanup { display: none; }
+body.compact main { padding: 8px; gap: 8px; }
+body.compact .card, body.compact .deck { padding: 10px; }
+body.compact .topbar h1 { font-size: 1rem; }
+body.compact .decks { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+body.compact .track [data-pin], body.compact .track [data-edit], body.compact .track [data-del] { display: none; }
+body.compact .login { min-height: 100vh; }
+body.compact .track .add-pl { display: none; }
+body.compact .track { flex-wrap: nowrap; padding: 6px 8px; }
+body.compact .track .actions { width: auto; flex-wrap: nowrap; }
+body.compact .track .info { font-size: 0.75rem; }
+body.compact .lib-head { margin-bottom: 8px; }

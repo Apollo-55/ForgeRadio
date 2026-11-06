@@ -14,6 +14,10 @@ const sourceLabel = (id) => sourceList.find((s) => s.id === id)?.label ?? id;
 const CHANNEL_LABEL = { music: "Musik", ambience: "Ambience" };
 const HEADERS = { "X-Requested-With": "foundry-radio" };
 
+// Kompakte Ansicht (z. B. im Fenster in Foundry): ?compact=1
+const COMPACT = new URLSearchParams(location.search).has("compact");
+document.body.classList.toggle("compact", COMPACT);
+
 /* ---------------- API ---------------- */
 
 async function api(path, { method = "GET", body } = {}) {

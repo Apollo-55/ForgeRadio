@@ -1,15 +1,32 @@
 {
   "FOUNDRY_RADIO": {
     "Settings": {
-      "ServerUrl": { "Name": "Radio server URL", "Hint": "e.g. https://radio.example.com – leave empty to use the address from the install manifest." },
-      "Enabled": { "Name": "Play radio", "Hint": "Play Foundry Radio audio on this device. Volume follows the core Playlist (music) and Ambient (ambience) sliders." }
+      "ServerUrl": {
+        "Name": "Radio server URL",
+        "Hint": "e.g. https://radio.example.com – leave empty to use the address from the install manifest."
+      },
+      "Enabled": {
+        "Name": "Play radio",
+        "Hint": "Play Foundry Radio audio on this device. Volume follows the core Playlist (music) and Ambient (ambience) sliders."
+      },
+      "OpenMode": {
+        "Name": "Open radio as",
+        "Hint": "How the radio button and Alt+R open the web app.",
+        "Window": "Window inside Foundry (compact)",
+        "Tab": "New browser tab"
+      }
     },
-    "Keybinding": { "Open": "Open radio web app" },
+    "Keybinding": {
+      "Open": "Open radio web app"
+    },
     "Button": "Radio",
     "NoServer": "Foundry Radio: No server URL configured (module settings).",
     "MixedContent": "Foundry Radio: Foundry uses HTTPS but the radio server uses HTTP. The browser will block it – please serve the radio over HTTPS.",
     "Disconnected": "Foundry Radio: Not connected to radio server ({url}).",
     "Reconnected": "Foundry Radio: Connected.",
-    "ClickToPlay": "Foundry Radio: Click anywhere once so the music is allowed to start."
+    "ClickToPlay": "Foundry Radio: Click anywhere once so the music is allowed to start.",
+    "Window": {
+      "OpenTab": "Full view in browser tab"
+    }
   }
 }

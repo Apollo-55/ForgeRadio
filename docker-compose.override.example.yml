@@ -15,6 +15,7 @@ services:
       PUBLIC_URL: "https://radio.example.com"     # öffentliche HTTPS-Adresse des Radios
 
       # Optional
+      # FOUNDRY_URL: "https://foundry.example.com"  # nur nötig, wenn Foundry NICHT unter derselben Domain läuft
       # PUID: "1000"                              # Benutzer-/Gruppen-ID für ./data (id -u / id -g)
       # PGID: "1000"
       # MAX_UPLOAD_MB: "300"

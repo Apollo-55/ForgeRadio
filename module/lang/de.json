@@ -1,15 +1,32 @@
 {
   "FOUNDRY_RADIO": {
     "Settings": {
-      "ServerUrl": { "Name": "Radio-Server-Adresse", "Hint": "z. B. https://radio.example.com – leer lassen, um die Adresse aus dem Installations-Manifest zu verwenden." },
-      "Enabled": { "Name": "Radio abspielen", "Hint": "Musik aus Foundry Radio auf diesem Gerät abspielen. Lautstärke über die normalen Regler „Playlists“ (Musik) und „Ambient“ (Ambience)." }
+      "ServerUrl": {
+        "Name": "Radio-Server-Adresse",
+        "Hint": "z. B. https://radio.example.com – leer lassen, um die Adresse aus dem Installations-Manifest zu verwenden."
+      },
+      "Enabled": {
+        "Name": "Radio abspielen",
+        "Hint": "Musik aus Foundry Radio auf diesem Gerät abspielen. Lautstärke über die normalen Regler „Playlists“ (Musik) und „Ambient“ (Ambience)."
+      },
+      "OpenMode": {
+        "Name": "Radio öffnen als",
+        "Hint": "Wie der Radio-Button und Alt+R die Web-App öffnen.",
+        "Window": "Fenster in Foundry (kompakt)",
+        "Tab": "Neuer Browser-Tab"
+      }
     },
-    "Keybinding": { "Open": "Radio-Web-App öffnen" },
+    "Keybinding": {
+      "Open": "Radio-Web-App öffnen"
+    },
     "Button": "Radio",
     "NoServer": "Foundry Radio: Keine Server-Adresse eingestellt (Moduleinstellungen).",
     "MixedContent": "Foundry Radio: Foundry läuft über HTTPS, der Radio-Server aber über HTTP. Der Browser blockiert das – bitte HTTPS für den Radio-Server einrichten.",
     "Disconnected": "Foundry Radio: Keine Verbindung zum Radio-Server ({url}).",
     "Reconnected": "Foundry Radio: Verbunden.",
-    "ClickToPlay": "Foundry Radio: Klicke einmal irgendwo ins Fenster, damit die Musik starten darf."
+    "ClickToPlay": "Foundry Radio: Klicke einmal irgendwo ins Fenster, damit die Musik starten darf.",
+    "Window": {
+      "OpenTab": "Vollansicht im Browser-Tab"
+    }
   }
 }

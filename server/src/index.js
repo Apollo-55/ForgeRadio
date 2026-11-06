@@ -28,6 +28,22 @@ const DATA_DIR = env.DATA_DIR || path.resolve(__dirname, "../../data");
 const MODULE_DIR = env.MODULE_DIR || path.resolve(__dirname, "../../module");
 const SOURCES_DIR = env.SOURCES_DIR || path.join(DATA_DIR, "sources");
 const PUBLIC_URL = (env.PUBLIC_URL || "").replace(/\/+$/, "");
+
+// Wer darf die Web-App einbetten (Fenster in Foundry)? FOUNDRY_URL = Adresse(n) deines Foundry,
+// mehrere durch Leerzeichen getrennt. Ohne Angabe: alle Subdomains derselben Domain wie PUBLIC_URL
+// (radio.example.com → https://example.com und https://*.example.com).
+const siteOf = (u) => { try { return new URL(u).hostname.split(".").slice(-2).join("."); } catch { return null; } };
+const FRAME_ANCESTORS = (() => {
+  const list = (env.FOUNDRY_URL || "").split(/\s+/).filter(Boolean)
+    .map((u) => { try { return new URL(u).origin; } catch { console.warn(`[config] FOUNDRY_URL ungültig: ${u}`); return null; } })
+    .filter(Boolean);
+  if (list.length) return list;
+  const site = siteOf(PUBLIC_URL);
+  return site ? [`https://${site}`, `https://*.${site}`] : [];
+})();
+// Liegt Foundry auf einer ganz anderen Domain, braucht das Login-Cookie im Fenster SameSite=None.
+const CROSS_SITE_FRAME = !!env.FOUNDRY_URL && !!PUBLIC_URL &&
+  env.FOUNDRY_URL.split(/\s+/).filter(Boolean).some((u) => siteOf(u) !== siteOf(PUBLIC_URL));
 const MAX_UPLOAD_MB = +(env.MAX_UPLOAD_MB || 300);
 const TRUST_PROXY = env.TRUST_PROXY || "loopback, linklocal, uniquelocal";
 
@@ -35,7 +51,10 @@ const TRUST_PROXY = env.TRUST_PROXY || "loopback, linklocal, uniquelocal";
 
 let auth;
 try {
-  auth = new Auth({ dataDir: DATA_DIR, password: env.RADIO_PASSWORD, passwordHash: env.RADIO_PASSWORD_HASH });
+  auth = new Auth({
+    dataDir: DATA_DIR, password: env.RADIO_PASSWORD, passwordHash: env.RADIO_PASSWORD_HASH,
+    crossSite: CROSS_SITE_FRAME,
+  });
 } catch (err) {
   console.error(err.message + " – Abbruch.");
   console.error("Tipp: Einstellungen gehören in docker-compose.override.yml (Vorlage: docker-compose.override.example.yml).");
@@ -139,7 +158,7 @@ function uiCsp(secure) {
     "img-src 'self' data: https:",
     secure ? "connect-src 'self' wss:" : "connect-src 'self' ws: wss:",
     secure ? "media-src 'self' https:" : "media-src 'self' https: http:", // Vorhören externer Tracks
-    "frame-ancestors 'none'",
+    `frame-ancestors ${FRAME_ANCESTORS.length ? ["'self'", ...FRAME_ANCESTORS].join(" ") : "'none'"}`,
     "base-uri 'none'",
     "form-action 'self'",
     ...(secure ? ["upgrade-insecure-requests"] : []),
@@ -448,7 +467,8 @@ app.use(express.static(path.join(__dirname, "../public"), {
   // lädt der Browser sofort die neue Oberfläche statt einer zwischengespeicherten.
   setHeaders: (res) => res.set({
     "Content-Security-Policy": uiCsp(res.req.secure),
-    "X-Frame-Options": "DENY",
+    // X-Frame-Options kann keine fremden Adressen erlauben – nur setzen, wenn niemand einbetten darf.
+    ...(FRAME_ANCESTORS.length ? {} : { "X-Frame-Options": "DENY" }),
     "Cache-Control": "no-cache",
   }),
 }));

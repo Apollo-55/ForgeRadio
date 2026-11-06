@@ -37,6 +37,18 @@ Hooks.once("init", () => {
     default: true,
     onChange: () => radio?.applyAll(),
   });
+  game.settings.register(MOD, "openMode", {
+    name: "FOUNDRY_RADIO.Settings.OpenMode.Name",
+    hint: "FOUNDRY_RADIO.Settings.OpenMode.Hint",
+    scope: "client",
+    config: true,
+    type: String,
+    choices: {
+      window: "FOUNDRY_RADIO.Settings.OpenMode.Window",
+      tab: "FOUNDRY_RADIO.Settings.OpenMode.Tab",
+    },
+    default: "window",
+  });
   game.keybindings.register(MOD, "open", {
     name: "FOUNDRY_RADIO.Keybinding.Open",
     editable: [{ key: "KeyR", modifiers: ["Alt"] }],
@@ -74,6 +86,45 @@ Hooks.on("renderPlaylistDirectory", (_app, html) => {
 });
 
 /* ------------------------------------------------------------------ */
+/*  Fenster mit der Web-App (kompakte Ansicht) – nur für den GM        */
+/* ------------------------------------------------------------------ */
+
+class RadioWindow extends foundry.applications.api.ApplicationV2 {
+  constructor(client) {
+    super();
+    this.client = client;
+  }
+
+  static DEFAULT_OPTIONS = {
+    id: "foundry-radio-window",
+    classes: ["foundry-radio-window"],
+    window: {
+      title: "Foundry Radio",
+      icon: "fa-solid fa-radio",
+      resizable: true,
+      controls: [{ icon: "fa-solid fa-up-right-from-square", label: "FOUNDRY_RADIO.Window.OpenTab", action: "openTab" }],
+    },
+    position: { width: 440, height: 720 },
+    actions: {
+      openTab() { this.client.openWebApp({ mode: "tab" }); },
+    },
+  };
+
+  async _renderHTML() {
+    const frame = document.createElement("iframe");
+    frame.src = `${this.client.serverUrl}/?compact=1`;
+    frame.allow = "autoplay";
+    frame.title = "Foundry Radio";
+    return frame;
+  }
+
+  // Das iframe nur einmal einsetzen – sonst würde die Web-App bei jedem Render neu laden.
+  _replaceHTML(frame, content) {
+    if (!content.querySelector("iframe")) content.replaceChildren(frame);
+  }
+}
+
+/* ------------------------------------------------------------------ */
 /*  Verbindung & Uhren-Sync                                           */
 /* ------------------------------------------------------------------ */
 
@@ -105,9 +156,14 @@ class RadioClient {
 
   now() { return Date.now() + this.clockOffset; }
 
-  openWebApp() {
+  /** Web-App öffnen: als Fenster in Foundry (Standard) oder im Browser-Tab. Erneuter Aufruf schließt das Fenster. */
+  openWebApp({ mode } = {}) {
     if (!this.serverUrl) return ui.notifications.warn(t("NoServer"));
-    window.open(this.serverUrl, "foundry-radio");
+    mode ??= game.settings.get(MOD, "openMode");
+    if (mode === "tab") return window.open(this.serverUrl, "foundry-radio");
+    this.window ??= new RadioWindow(this);
+    if (this.window.rendered) return this.window.close();
+    this.window.render({ force: true });
   }
 
   connect() {

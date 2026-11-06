@@ -58,7 +58,8 @@ export class RateLimiter {
 // ---------- Sitzungen ----------
 
 export class Auth {
-  constructor({ dataDir, password, passwordHash }) {
+  constructor({ dataDir, password, passwordHash, crossSite = false }) {
+    this.crossSite = crossSite; // Web-App wird von einer anderen Domain eingebettet (Foundry-Fenster)
     if (!password && !passwordHash) throw new Error("RADIO_PASSWORD oder RADIO_PASSWORD_HASH muss gesetzt sein");
     if (passwordHash && !passwordHash.startsWith("scrypt$")) throw new Error("RADIO_PASSWORD_HASH hat ein unbekanntes Format");
     this.password = password;
@@ -136,9 +137,11 @@ export class Auth {
   }
 
   setCookie(req, res, token) {
+    // CSRF-Schutz bleibt in beiden Fällen über den Pflicht-Header X-Requested-With bestehen.
+    const crossSite = this.crossSite && req.secure;
     res.cookie(COOKIE, token, {
       httpOnly: true,
-      sameSite: "strict",
+      sameSite: crossSite ? "none" : "strict",
       secure: req.secure,
       maxAge: SESSION_TTL,
       path: "/",
