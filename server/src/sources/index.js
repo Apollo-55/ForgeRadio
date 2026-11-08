@@ -48,7 +48,7 @@ export class SourceRegistry {
       if (meta.builtin) throw new Error(`doppelte id „${src.id}“`);
       console.log(`[sources] ${meta.file} ersetzt eingebaute Quelle „${src.id}“`);
     }
-    this.sources.set(src.id, { src, ctx: this.#context(src), meta });
+    this.sources.set(src.id, { src, meta });
   }
 
   get(id) {
@@ -56,6 +56,7 @@ export class SourceRegistry {
     if (!s) throw this.core.httpError(404, `Unbekannte Quelle: ${id}`);
     return s;
   }
+
 
   /** Beschreibung für die Web-UI (ohne Funktionen). */
   describe() {
@@ -74,8 +75,9 @@ export class SourceRegistry {
       .sort((a, b) => a.order - b.order || a.label.localeCompare(b.label));
   }
 
-  async add(id, { input, files, kind, action }) {
-    const { src, ctx } = this.get(id);
+  async add(id, { input, files, kind, action, ownerId }) {
+    const { src } = this.get(id);
+    const ctx = this.#context(src, ownerId);
     const actions = src.actions ?? [{ id: "add" }];
     const act = actions.find((a) => a.id === action) ?? actions[0];
     for (const f of src.fields ?? []) {
@@ -84,12 +86,14 @@ export class SourceRegistry {
       }
     }
     const result = await src.add({ input, files: files ?? [], kind, action: act.id }, ctx);
-    const tracks = [].concat(result ?? []).filter(Boolean);
+    const tracks = [].concat(result ?? []).filter(Boolean)
+      .map(({ linked, existing, ...t }) => this.core.library.get(t.id) ?? t);
     return { tracks, play: !!act.play };
   }
 
-  async browse(id, query) {
-    const { src, ctx } = this.get(id);
+  async browse(id, query, ownerId) {
+    const { src } = this.get(id);
+    const ctx = this.#context(src, ownerId);
     if (typeof src.browse !== "function") throw this.core.httpError(404, "Diese Quelle hat keinen Katalog");
     const items = await src.browse({ query: String(query ?? "") }, ctx);
     return (items ?? []).slice(0, 200);
@@ -107,7 +111,7 @@ export class SourceRegistry {
     if (typeof s?.src.restore !== "function") {
       throw this.core.httpError(409, `„${track.title}“ wurde aufgeräumt und kann nicht neu geladen werden`);
     }
-    s.src.restore(track, s.ctx);
+    s.src.restore(track, this.#context(s.src, track.ownerId));
     return this.core.library.get(track.id);
   }
 
@@ -120,13 +124,13 @@ export class SourceRegistry {
       duration: track.duration,
       live: !!track.live || track.status === "importing",
     };
-    if (track.file || track.status === "importing") return { ...base, url: `/media/${track.id}` };
+    if (track.file || track.status === "importing") return { ...base, url: `/media/${track.mediaId}` };
     const s = this.sources.get(track.source);
-    const resolved = s?.src.resolve?.(track, s.ctx);
+    const resolved = s?.src.resolve?.(track, this.#context(s.src, track.ownerId));
     return { ...base, url: resolved?.url ?? track.url, live: resolved?.live ?? base.live };
   }
 
-  #context(src) {
+  #context(src, ownerId) {
     const { library, transcode, probeDuration, onTrackFailed, onTrackUpdated, httpError } = this.core;
     const envPrefix = `SOURCE_${src.id.toUpperCase().replace(/-/g, "_")}_`;
     const ctx = {
@@ -136,35 +140,43 @@ export class SourceRegistry {
       error: (status, message) => httpError(status, message),
       config: (name, fallback) => process.env[envPrefix + name] ?? fallback,
 
-      createTrack: (data) => library.add({ ...data, source: src.id }),
+      /**
+       * Track in der Bibliothek des Accounts anlegen. Mit data.key (z. B. Link oder Datei-Hash)
+       * wird eine schon vorhandene gleiche Quelle verknüpft statt doppelt gespeichert:
+       * Das Ergebnis hat dann linked: true (bzw. existing: true, wenn der Account sie schon hat),
+       * und die Quelle muss nichts mehr herunterladen.
+       */
+      createTrack: (data) => library.add({ ...data, source: src.id }, ownerId),
       updateTrack: (id, patch) => {
-        const t = library.update(id, patch);
-        if (t) onTrackUpdated(t);
-        return t;
+        const views = library.updateFromSource(id, patch);
+        for (const v of views) onTrackUpdated(v);
+        return views.find((v) => v.id === id) ?? null;
       },
-      findTrack: (pred) => library.list().find((t) => t.source === src.id && pred(t)),
+      findTrack: (pred) => library.list(ownerId).find((t) => t.source === src.id && pred(t)),
       probeDuration,
 
       /**
-       * Track im Hintergrund in eine lokale MP3 umwandeln.
+       * Track im Hintergrund in eine lokale MP3 umwandeln (gilt für alle verknüpften Tracks).
        * input: { command, args } | { url }
        */
       import: (track, input, { errorHint } = {}) => {
-        library.update(track.id, { status: "importing", error: null });
-        return transcode({ id: track.id, mediaDir: library.mediaDir, input, errorHint })
+        const mediaId = track.mediaId ?? library.get(track.id)?.mediaId;
+        library.updateMedia(mediaId, { status: "importing", error: null });
+        return transcode({ id: mediaId, mediaDir: library.mediaDir, input, errorHint })
           .then(async ({ file }) => {
-            if (!library.get(track.id)) return; // inzwischen gelöscht
+            if (!library.getMedia(mediaId)) { // inzwischen gelöscht
+              fs.rm(path.join(library.mediaDir, file), { force: true }, () => {});
+              return;
+            }
             const duration = await probeDuration(path.join(library.mediaDir, file));
-            const t = library.update(track.id, {
-              status: "ready", file, ...(duration ? { duration } : {}),
-            });
-            onTrackUpdated(t);
+            const views = library.updateMedia(mediaId, { status: "ready", file, ...(duration ? { duration } : {}) });
+            for (const v of views) onTrackUpdated(v);
           })
           .catch((err) => {
-            if (!library.get(track.id)) return;
-            console.warn(`[${src.id}] Import ${track.id}: ${err.message}`);
-            library.update(track.id, { status: "error", error: err.message });
-            onTrackFailed(track.id);
+            if (!library.getMedia(mediaId)) return;
+            console.warn(`[${src.id}] Import ${mediaId}: ${err.message}`);
+            const views = library.updateMedia(mediaId, { status: "error", error: err.message });
+            for (const v of views) onTrackFailed(v.id);
           });
       },
     };

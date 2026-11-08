@@ -2,6 +2,7 @@
 
 Eine Radio-Web-App für Foundry VTT v13. Du wählst die Musik in einer eigenen Oberfläche aus, und alle Spieler hören sie synchron in Foundry. Foundry-Playlists und der Music Player werden dabei nicht benutzt.
 
+* **Mehrere Accounts:** Jeder hat eine eigene Bibliothek, eigene Playlists und einen eigenen **Sender**. Mehrere GMs können gleichzeitig zu verschiedenen Foundry-Welten oder -Installationen streamen. Gleiche Audiodateien werden nur einmal gespeichert.
 * Zwei Kanäle gleichzeitig: **Musik** und **Ambience**, mit Crossfade, Loop, Pause, Spulen und Lautstärke
 * Quellen: **YouTube-Import** (spielt schon während des Imports), **Datei-Upload**, **Stream-Links**, **Tabletop Audio**
 * Jeder Spieler regelt die Lautstärke wie gewohnt über die Foundry-Regler „Playlists“ (Musik) und „Ambient“ (Ambience)
@@ -19,7 +20,7 @@ cp docker-compose.override.example.yml docker-compose.override.yml
 
 Trage in `docker-compose.override.yml` mindestens zwei Werte ein:
 
-* `RADIO_PASSWORD`: das Passwort für die Web-App
+* `RADIO_PASSWORD`: das Passwort des **Admins** (Benutzername `admin`, änderbar mit `ADMIN_USER`)
 * `PUBLIC_URL`: die öffentliche HTTPS-Adresse des Radios, z. B. `https://radio.example.com`
 
 ```bash
@@ -29,6 +30,15 @@ docker compose up -d --build
 > **`docker-compose.yml` bitte nicht bearbeiten.** Alle eigenen Einstellungen (Passwort, Adresse, Port, Netzwerk) gehören in `docker-compose.override.yml`. Docker Compose liest diese Datei automatisch mit ein, Git ignoriert sie, und `git pull` lässt sie in Ruhe. Was am Ende gilt, zeigt `docker compose config`. Nach Änderungen immer `docker compose up -d` ausführen: ein `restart` übernimmt keine neuen Werte.
 
 Die Bibliothek und alle Audiodateien liegen in `./data`.
+
+### Accounts anlegen
+
+Öffne `https://radio.example.com/admin` und melde dich als `admin` mit `RADIO_PASSWORD` an. Dort legst du die Accounts an (Name + Passwort), setzt Passwörter zurück, meldest Geräte ab oder löschst Accounts.
+
+* Der Admin **verwaltet nur**: Er hat keine Bibliothek und keinen Sender. Am Anfang gibt es deshalb kein Radio, erst die Accounts bringen eins mit.
+* **Bibliotheken sind strikt getrennt.** Kein Account sieht die Tracks oder Playlists eines anderen.
+* **Gleiche Dateien liegen nur einmal auf dem Server.** Importieren zwei Accounts dasselbe YouTube-Video oder laden dieselbe Datei hoch, verweisen beide Bibliotheken auf dieselbe Audiodatei (der zweite Import ist sofort fertig). Gelöscht wird die Datei erst, wenn sie in keiner Bibliothek mehr vorkommt.
+* **Update von einer Version vor 0.7:** Die vorhandene Bibliothek gehört zunächst keinem Account. In `/admin` erscheint der Kasten „Bibliothek aus der Zeit vor den Accounts“, mit dem du sie einem Account zuweist. Alte Anmeldungen gelten nicht mehr. Und in jeder Foundry-Welt muss einmal der Sender-Schlüssel eingetragen werden (Abschnitt 3).
 
 ## 2. HTTPS über deinen Reverse-Proxy
 
@@ -74,7 +84,12 @@ In Foundry unter **Add-on Modules → Install Module** diese Manifest-URL eintra
 https://radio.example.com/module/module.json
 ```
 
-Danach das Modul in deiner Welt aktivieren. Die Server-Adresse steht schon im Manifest, du musst also nichts weiter einstellen. In den Moduleinstellungen kannst du sie bei Bedarf überschreiben.
+Danach das Modul in deiner Welt aktivieren. Die Server-Adresse steht schon im Manifest. In den Moduleinstellungen kannst du sie bei Bedarf überschreiben.
+
+**Sender-Schlüssel eintragen:** Welche Welt welchen Sender hört, legt der Sender-Schlüssel fest. Melde dich in der Web-App mit deinem Account an, öffne unten **„Mein Sender & Konto“**, kopiere den Schlüssel und trage ihn in Foundry unter **Einstellungen → Moduleinstellungen → ForgeRadio → Sender-Schlüssel** ein. Ohne Schlüssel spielt in der Welt nichts, und der GM bekommt einen Hinweis.
+
+* Eine Foundry-Installation kann mehrere Welten haben, jede mit dem Schlüssel eines anderen Accounts.
+* Der Schlüssel erlaubt nur **Zuhören**, nicht Steuern. „Neu erzeugen“ macht den alten Schlüssel sofort ungültig, z. B. wenn er in falsche Hände geraten ist.
 
 Für dich als GM erscheint im Playlist-Tab ein Button **„Radio“** mit einem Verbindungspunkt (grün = verbunden), der die Web-App öffnet. Alternativ geht das mit **Alt+R**.
 
@@ -89,7 +104,7 @@ Damit das Einbetten erlaubt ist, muss das Radio deine Foundry-Adresse kennen:
 
 ## 4. Benutzung
 
-Öffne `https://radio.example.com` und melde dich mit dem Passwort an.
+Öffne `https://radio.example.com` und melde dich mit deinem Account (Name + Passwort) an. Alles, was du dort tust, läuft nur auf **deinem** Sender. Unter „Mein Sender & Konto“ siehst du, wie viele Foundry-Clients gerade zuhören, und änderst dein Passwort.
 
 * **YouTube:** Link einfügen und „Importieren & sofort spielen“ klicken. Der Track ist nach 2–5 Sekunden bei den Spielern zu hören und liegt danach dauerhaft in der Bibliothek. Während des ersten Imports kann man noch nicht spulen.
 * **Upload:** Dateien hineinziehen, mehrere gleichzeitig gehen (mp3, ogg, opus, wav, flac, m4a).
@@ -118,19 +133,20 @@ Bei jedem Track wählst du „▶ Musik“ oder „▶ Ambience“. Läuft auf d
 
 ## Sicherheit
 
-* **Anmeldung:** Nach dem Login gibt es ein Sitzungs-Cookie (HttpOnly, SameSite=Strict, 30 Tage gültig, verlängert sich bei Nutzung). Das Passwort selbst wird im Browser nicht gespeichert. „Überall abmelden“ beendet alle Sitzungen.
+* **Anmeldung:** Nach dem Login gibt es ein Sitzungs-Cookie (HttpOnly, SameSite=Strict, 30 Tage gültig, verlängert sich bei Nutzung). Das Passwort selbst wird im Browser nicht gespeichert. „Überall abmelden“ beendet alle Sitzungen des eigenen Accounts.
+* **Accounts:** Passwörter der Accounts liegen nur als scrypt-Hash in `./data/users.json`. Jeder Zugriff auf Tracks, Playlists und Kanäle wird gegen den angemeldeten Account geprüft. Setzt der Admin ein neues Passwort, werden alle Geräte des Accounts abgemeldet.
 * **Passwort als Hash statt im Klartext:**
   ```bash
   docker compose run --rm foundry-radio node server/src/hash-password.js
   ```
   Den ausgegebenen Wert als `RADIO_PASSWORD_HASH` in `docker-compose.override.yml` eintragen, `RADIO_PASSWORD` entfernen und mit `docker compose up -d` neu starten.
-* **Schutz gegen Passwort-Raten:** Nach 10 Fehlversuchen pro IP ist der Login 15 Minuten gesperrt. Damit die echte IP ankommt, muss der Reverse-Proxy `X-Forwarded-For` setzen (nginx: `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;`).
+* **Schutz gegen Passwort-Raten:** Nach 10 Fehlversuchen pro IP oder pro Benutzername ist der Login 15 Minuten gesperrt. Damit die echte IP ankommt, muss der Reverse-Proxy `X-Forwarded-For` setzen (nginx: `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;`).
 * **Weitere Maßnahmen:** CSRF-Schutz, Content-Security-Policy, Begrenzung der Anfragen pro Minute; der Container läuft ohne Root-Rechte.
-* **Öffentlich lesbar** sind nur der Wiedergabestatus (WebSocket) und die Audiodateien unter nicht erratbaren Adressen. Das brauchen die Spieler-Clients.
+* **Öffentlich lesbar** sind nur der Wiedergabestatus eines Senders (WebSocket, nur mit dessen Sender-Schlüssel) und die Audiodateien unter nicht erratbaren Adressen. Das brauchen die Spieler-Clients.
 
 ## Speicher & Aufräumen
 
-YouTube-Importe belegen Platz, je nach Länge etwa 1 MB pro Minute. Unter **„Speicher & Aufräumen“** (unten in der Web-App) siehst du, wie viel belegt ist, und stellst ein, was mit lange nicht gespielten Importen passiert:
+YouTube-Importe belegen Platz, je nach Länge etwa 1 MB pro Minute. Aufräumen ist Sache des Admins: Unter **„Speicher & Aufräumen“** in `/admin` siehst du, wie viel belegt ist, und stellst für den ganzen Server ein, was mit lange nicht gespielten Importen passiert:
 
 | Einstellung | Wirkung |
 |---|---|
@@ -140,14 +156,15 @@ YouTube-Importe belegen Platz, je nach Länge etwa 1 MB pro Minute. Unter **„S
 | nichts tun | aus |
 
 * Der automatische Lauf erfolgt alle 6 Stunden.
-* **Nie betroffen** sind eigene Uploads, angepinnte Tracks (📌 in der Bibliothek) und Tracks in Playlists.
-* Mit dem Filter „⏳ Ungenutzt“, „📦 Aufgeräumt“ oder „📌 Angepinnt“ findest du die betroffenen Tracks schnell.
+* **Nie betroffen** sind eigene Uploads und alles, was bei **irgendeinem** Account angepinnt (📌), in einer Playlist oder gerade auf Sendung ist. Als ungenutzt gilt eine Datei erst, wenn sie bei keinem Account mehr gespielt wurde.
+* Archivieren betrifft alle Accounts, die die Datei verknüpft haben; ihre Einträge bleiben. „Löschen“ entfernt die Einträge bei allen diesen Accounts. Die Liste zeigt, wem eine Datei gehört.
+* In der Web-App findet jeder Account mit dem Filter „⏳ Ungenutzt“, „📦 Aufgeräumt“ oder „📌 Angepinnt“ die betroffenen Tracks schnell und kann sie mit 📌 schützen.
 * Archivieren geht nur bei Quellen, die einen Track neu laden können (YouTube). Andere werden beim Archivieren übersprungen.
 
 ## Backups
 
-* Die Bibliothek (`library.json`) wird täglich nach `./data/backups/` gesichert. Die letzten 14 Tage bleiben erhalten (`BACKUP_KEEP`).
-* Der Button **„Backup“** in der Web-App lädt die aktuelle Bibliothek samt Playlists als JSON herunter. Die Playlists selbst liegen in `./data/playlists.json`.
+* Bibliothek (`library.json`), Playlists (`playlists.json`) und Accounts (`users.json`) werden täglich nach `./data/backups/` gesichert. Die letzten 14 Tage bleiben erhalten (`BACKUP_KEEP`).
+* Der Button **„Backup“** in der Web-App lädt die eigene Bibliothek samt Playlists als JSON herunter.
 * Die **Audiodateien** liegen in `./data/media`. Sichere den ganzen `./data`-Ordner mit deinem normalen Server-Backup, z. B.:
   ```bash
   tar czf foundry-radio-$(date +%F).tar.gz data
@@ -166,36 +183,39 @@ YouTube-Importe belegen Platz, je nach Länge etwa 1 MB pro Minute. Unter **„S
 
 | Variable | Standard | Bedeutung |
 |---|---|---|
-| `RADIO_PASSWORD` | – | Passwort der Web-App (oder `RADIO_PASSWORD_HASH`) |
-| `RADIO_PASSWORD_HASH` | – | Passwort als scrypt-Hash (empfohlen) |
+| `RADIO_PASSWORD` | – | Passwort des Admins (oder `RADIO_PASSWORD_HASH`) |
+| `RADIO_PASSWORD_HASH` | – | Admin-Passwort als scrypt-Hash (empfohlen) |
+| `ADMIN_USER` | `admin` | Benutzername des Admins (kann kein Account haben) |
 | `PUBLIC_URL` | Request-Adresse | Öffentliche Adresse (für das Modul-Manifest) |
 | `MAX_UPLOAD_MB` | `300` | Maximale Größe pro Datei |
 | `YTDLP_COOKIES` | – | Pfad zu cookies.txt bei YouTube-Bot-Sperre |
 | `YTDLP_AUTO_UPDATE` | `true` | yt-dlp beim Start aktualisieren |
 | `SOURCES_DIR` | `/data/sources` | Ordner für eigene Quell-Module |
-| `BACKUP_KEEP` | `14` | Anzahl täglicher Bibliotheks-Backups |
+| `BACKUP_KEEP` | `14` | Anzahl täglicher Backups |
 | `PUID` / `PGID` | `1000` | Benutzer/Gruppe, als die der Server läuft und denen `./data` gehört |
 | `FOUNDRY_URL` | Subdomains von `PUBLIC_URL` | Adresse(n) von Foundry, die die Web-App als Fenster einbetten dürfen |
 | `TRUST_PROXY` | private Netze | Welchen Proxys `X-Forwarded-For` geglaubt wird |
 
 ## Fehlersuche
 
-* **Spieler hören nichts:** Ist das Modul aktiv? Steht in der Browser-Konsole (F12) „ForgeRadio | verbunden mit …“? Ist der Playlist-Regler des Spielers über 0? Hat der Spieler einmal ins Fenster geklickt? Browser erlauben Ton erst nach einer Interaktion; das Modul meldet das mit einem Hinweis.
+* **Spieler hören nichts:** Ist in den Moduleinstellungen der richtige **Sender-Schlüssel** eingetragen? Ein ungültiger oder neu erzeugter Schlüssel wird dem GM als Fehler gemeldet. Ist das Modul aktiv? Steht in der Browser-Konsole (F12) „ForgeRadio | verbunden mit …“? Ist der Playlist-Regler des Spielers über 0? Hat der Spieler einmal ins Fenster geklickt? Browser erlauben Ton erst nach einer Interaktion; das Modul meldet das mit einem Hinweis.
 * **Roter Punkt am Radio-Button:** Der Proxy reicht vermutlich keine WebSockets durch (`Upgrade`/`Connection`-Header).
 * **„Mixed Content“-Fehler:** Das Radio läuft über `http://`, Foundry über `https://`. Richte HTTPS ein (Abschnitt 2).
 * **Chrome zeigt „Nicht sicher“, obwohl das Zertifikat gültig ist:** In Chrome F12 drücken, dann den Tab „Security“ öffnen; dort steht der genaue Grund, Mixed-Content-Meldungen erscheinen in der „Console“. Ab v0.5.3 lässt die Web-App über HTTPS nur noch HTTPS-Inhalte zu. Dafür muss der Reverse-Proxy `X-Forwarded-Proto` senden (nginx: `proxy_set_header X-Forwarded-Proto $scheme;`; Caddy, Traefik und Nginx Proxy Manager tun das automatisch).
 * **`EACCES: permission denied` für `/data`:** Ab v0.4.1 korrigiert der Container die Rechte an `./data` beim Start selbst. Soll `./data` deinem Server-Benutzer gehören statt UID 1000, setze in `docker-compose.override.yml` `PUID`/`PGID` auf die Werte von `id -u` und `id -g`.
 * **`git pull` meldet, dass lokale Änderungen an `docker-compose.yml` überschrieben würden:** Übertrage deine Werte nach `docker-compose.override.yml` (siehe Abschnitt 1) und setze die Datei dann mit `git checkout -- docker-compose.yml` zurück.
-* **Anmeldung schlägt trotz richtigem Passwort fehl:** Mit `docker compose exec foundry-radio printenv RADIO_PASSWORD RADIO_PASSWORD_HASH` prüfen, was der Container wirklich kennt. Ist der Hash gesetzt, gilt nur der Hash.
+* **„Der Admin hat kein eigenes Radio“:** Der Admin verwaltet nur. Lege unter `/admin` einen Account an und melde dich damit an.
+* **Account hat sein Passwort vergessen:** In `/admin` beim Account „🔑 Passwort“ ein neues setzen.
+* **Admin-Anmeldung schlägt trotz richtigem Passwort fehl:** Mit `docker compose exec foundry-radio printenv RADIO_PASSWORD RADIO_PASSWORD_HASH` prüfen, was der Container wirklich kennt. Ist der Hash gesetzt, gilt nur der Hash.
 * **Neue Funktion nach einem Update nicht zu sehen:** Oben links neben „ForgeRadio“ steht die laufende Version. Ist sie alt, wurde der Container nicht neu gebaut: `git pull && docker compose up -d --build`. Ist die Web-App beim Update offen, erscheint oben ein Hinweis „Neue Version … Jetzt neu laden“.
 * **Logs:** `docker compose logs -f foundry-radio`
 
 ## Aufbau
 
 ```
-server/src/            Kern: Bibliothek, Kanäle, Import-Pipeline, Anmeldung, Backups
+server/src/            Kern: Accounts, Bibliothek, Sender/Kanäle, Import-Pipeline, Anmeldung, Backups
 server/src/sources/    Quell-Module (YouTube, Upload, Stream, Tabletop Audio)
-server/public/         Web-UI (Tabs werden aus den Quell-Modulen erzeugt)
+server/public/         Web-UI (Tabs werden aus den Quell-Modulen erzeugt) und Verwaltung (/admin)
 module/                Foundry-v13-Modul (wird vom Server als ZIP ausgeliefert)
 ```
 

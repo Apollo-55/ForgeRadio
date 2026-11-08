@@ -1,6 +1,7 @@
 // Quelle: eigene Audiodateien hochladen.
 import fs from "node:fs";
 import path from "node:path";
+import { hashFile } from "../library.js";
 
 export default {
   id: "upload",
@@ -21,7 +22,11 @@ export default {
         fs.rm(f.path, { force: true }, () => {});
         throw ctx.error(400, `„${f.originalname}“ ist keine lesbare Audiodatei`);
       }
-      tracks.push(ctx.createTrack({ title, kind, file: path.basename(f.path), duration }));
+      // Gleicher Datei-Inhalt schon vorhanden (auch bei anderen Accounts) → nur verknüpfen.
+      const key = await hashFile(f.path);
+      const track = ctx.createTrack({ title, kind, file: path.basename(f.path), duration, key, ownTitle: true });
+      if (track.linked || track.existing) fs.rm(f.path, { force: true }, () => {});
+      tracks.push(track);
     }
     return tracks;
   },

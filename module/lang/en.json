@@ -5,6 +5,10 @@
         "Name": "Radio server URL",
         "Hint": "e.g. https://radio.example.com – leave empty to use the address from the install manifest."
       },
+      "StationKey": {
+        "Name": "Station key",
+        "Hint": "Your station key from the radio web app (section \"Mein Sender & Konto\"). Without a key nothing plays in this world."
+      },
       "Enabled": {
         "Name": "Play radio",
         "Hint": "Play ForgeRadio audio on this device. Volume follows the core Playlist (music) and Ambient (ambience) sliders."
@@ -27,6 +31,8 @@
     "ClickToPlay": "ForgeRadio: Click anywhere once so the music is allowed to start.",
     "Window": {
       "OpenTab": "Full view in browser tab"
-    }
+    },
+    "NoStation": "ForgeRadio: No station set. Enter the station key from the radio web app in the module settings.",
+    "BadStation": "ForgeRadio: The station key is invalid or was regenerated. Please enter the current key from the radio web app in the module settings."
   }
 }

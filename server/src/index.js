@@ -9,13 +9,14 @@ import express from "express";
 import multer from "multer";
 import { WebSocketServer } from "ws";
 
-import { Library } from "./library.js";
-import { Channels } from "./channels.js";
+import { Library, hashFile } from "./library.js";
 import { transcode, activeImports } from "./importer.js";
 import { SourceRegistry } from "./sources/index.js";
 import { Auth, RateLimiter } from "./auth.js";
+import { UserStore } from "./users.js";
+import { Stations } from "./station.js";
 import { startBackups } from "./backup.js";
-import { PlaylistStore, PlaylistPlayer } from "./playlists.js";
+import { PlaylistStore } from "./playlists.js";
 import { Cleanup, MODES as CLEANUP_MODES } from "./cleanup.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -61,8 +62,8 @@ try {
   process.exit(1);
 }
 
+const users = new UserStore({ dataDir: DATA_DIR, adminName: env.ADMIN_USER });
 const library = new Library(DATA_DIR);
-const channels = new Channels();
 
 const httpError = (status, message) => Object.assign(new Error(message), { status });
 
@@ -81,53 +82,66 @@ const sources = new SourceRegistry({
   transcode,
   probeDuration,
   httpError,
-  onTrackUpdated: (t) => channels.refreshTrack(t),
-  onTrackFailed: (id) => player.onTrackGone(id),
+  onTrackUpdated: (t) => stations.peek(t.ownerId)?.channels.refreshTrack(t),
+  onTrackFailed: (id) => { const t = library.get(id); if (t) stations.peek(t.ownerId)?.player.onTrackGone(id); },
 });
 await sources.loadAll(SOURCES_DIR);
 const playlists = new PlaylistStore(DATA_DIR);
-const player = new PlaylistPlayer({
-  channels, library, store: playlists,
-  playable: (t) => sources.playable(t),
-  canRestore: (t) => sources.canRestore(t),
-  prepare: (t) => sources.restore(t),
-});
+const stations = new Stations({ library, playlists, sources });
 
 function deleteTrack(id) {
-  player.onTrackGone(id);
+  const t = library.get(id);
+  if (!t) return;
+  stations.peek(t.ownerId)?.player.onTrackGone(id);
   playlists.removeTrack(id);
   library.remove(id);
 }
 
-const cleanup = new Cleanup({ dataDir: DATA_DIR, library, playlists, channels, sources, onDelete: deleteTrack });
-
-/** Einzelnen Track auf einem Kanal starten (beendet Playlist-Modus, lädt Aufgeräumtes neu). */
-function playTrack(ch, t, { fade, position } = {}) {
-  if (t.status === "error") throw httpError(409, `Track defekt: ${t.error}`);
-  t = sources.restore(t);
-  const loop = player.release(ch);
-  channels.play(ch, sources.playable(t), { fade, position, loop });
+/** Account mit allem löschen: Sender, Playlists, Tracks (Dateien nur, wenn sonst niemand sie nutzt). */
+function deleteUser(id) {
+  stations.remove(id);
+  closeSockets((ws) => ws.ownerId === id, 4003, "Account gelöscht");
+  playlists.removeOwner(id);
+  for (const t of library.list(id)) library.remove(t.id);
+  auth.revokeUser(id);
+  users.remove(id);
 }
 
-// Zuletzt gespielt merken (für das Aufräumen) – bei jedem neuen Play auf einem Kanal.
-const lastPlayIds = {};
-channels.onChange(({ channels: chs }) => {
-  for (const [id, c] of Object.entries(chs)) {
-    if (!c.playId || lastPlayIds[id] === c.playId) continue;
-    lastPlayIds[id] = c.playId;
-    const t = library.get(c.track?.id);
-    if (t) library.update(t.id, { lastPlayedAt: Date.now(), playCount: (t.playCount ?? 0) + 1 });
+/** Altbestand (Tracks und Playlists ohne Besitzer, aus der Zeit vor den Accounts) einem Account geben. */
+function assignLegacy(userId) {
+  let tracks = 0, pls = 0;
+  for (const t of library.list(null)) {
+    const own = library.ownTrackOfMedia(userId, t.mediaId);
+    if (own) { playlists.replaceTrack(t.id, own); library.remove(t.id); } // hat der Account schon
+    else library.setOwner(t.id, userId);
+    tracks++;
   }
+  for (const p of playlists.list(null)) { playlists.setOwner(p.id, userId); pls++; }
+  return { tracks, playlists: pls };
+}
+
+const cleanup = new Cleanup({
+  dataDir: DATA_DIR, library, playlists, sources,
+  playing: () => stations.playingTrackIds(),
+  onDelete: deleteTrack,
 });
+
 startBackups({ dataDir: DATA_DIR, keep: +(env.BACKUP_KEEP || 14) });
 
-// Externe Tracks ohne bekannte Länge (z. B. ältere Tabletop-Audio-Einträge) im Hintergrund nachmessen –
-// ohne Länge kann eine Playlist nicht automatisch weiterschalten.
+// Im Hintergrund nachholen:
+//  * externe Tracks ohne bekannte Länge nachmessen (ohne Länge kein automatisches Weiterschalten)
+//  * Uploads aus der Zeit vor den Accounts bekommen ihren Datei-Hash (Duplikat-Erkennung)
 (async () => {
-  for (const t of library.list()) {
-    if (t.duration || t.live || t.file || !t.url || t.status !== "ready") continue;
-    const d = await probeDuration(t.url);
-    if (d && library.get(t.id)) library.update(t.id, { duration: d });
+  for (const m of library.mediaList()) {
+    if (m.duration || m.live || m.file || !m.url || m.status !== "ready") continue;
+    const d = await probeDuration(m.url);
+    if (d && library.getMedia(m.id)) {
+      for (const v of library.updateMedia(m.id, { duration: d })) stations.peek(v.ownerId)?.channels.refreshTrack(v);
+    }
+  }
+  for (const m of library.mediaList()) {
+    if (m.key || !m.file || m.source !== "upload") continue;
+    try { library.setKey(m.id, await hashFile(library.filePath(m))); } catch { /* Datei fehlt */ }
   }
 })();
 
@@ -181,19 +195,29 @@ function requireAppHeader(req, _res, next) {
 }
 
 app.post("/api/login", requireAppHeader, (req, res) => {
-  const key = req.ip;
-  if (!auth.loginLimiter.take(key)) {
-    res.set("Retry-After", String(auth.loginLimiter.retryAfter(key)));
-    throw httpError(429, `Zu viele Versuche – bitte in ${Math.ceil(auth.loginLimiter.retryAfter(key) / 60)} min erneut.`);
+  const name = String(req.body?.username ?? "").trim().slice(0, 64);
+  const keys = [req.ip, `u:${name.toLowerCase()}`];
+  const blocked = keys.find((k) => !auth.loginLimiter.take(k));
+  if (blocked) {
+    const wait = auth.loginLimiter.retryAfter(blocked);
+    res.set("Retry-After", String(wait));
+    throw httpError(429, `Zu viele Versuche – bitte in ${Math.ceil(wait / 60)} min erneut.`);
   }
-  if (!auth.verifyPassword(req.body?.password)) {
-    console.warn(`[auth] fehlgeschlagener Login von ${req.ip}`);
-    throw httpError(401, "Falsches Passwort");
+  const pw = req.body?.password;
+  let user = null;
+  if (name.toLowerCase() === users.adminName.toLowerCase()) {
+    if (typeof pw === "string" && auth.verifyAdmin(pw)) user = users.admin;
+  } else {
+    user = users.verify(name, pw);
   }
-  auth.loginLimiter.reset(key);
-  const token = auth.createSession({ ip: req.ip, ua: String(req.get("user-agent") || "").slice(0, 200) });
+  if (!user) {
+    console.warn(`[auth] fehlgeschlagener Login für „${name}“ von ${req.ip}`);
+    throw httpError(401, "Benutzername oder Passwort falsch");
+  }
+  for (const k of keys) auth.loginLimiter.reset(k);
+  const token = auth.createSession({ userId: user.id, ip: req.ip, ua: String(req.get("user-agent") || "").slice(0, 200) });
   auth.setCookie(req, res, token);
-  res.json({ ok: true });
+  res.json({ ok: true, user: UserStore.public(user) });
 });
 
 app.post("/api/logout", requireAppHeader, (req, res) => {
@@ -204,32 +228,190 @@ app.post("/api/logout", requireAppHeader, (req, res) => {
 
 const apiLimiter = new RateLimiter({ limit: 600, windowMs: 60_000 });
 
+/** Angemeldeten Account zu einer Anfrage (oder einem WebSocket-Handshake) finden. */
+function userFrom(req) {
+  const session = auth.check(Auth.tokenFrom(req));
+  return session ? users.get(session.userId) ?? null : null;
+}
+
 const api = express.Router();
 api.use(requireAppHeader);
 api.use((req, _res, next) => {
   const token = Auth.tokenFrom(req);
-  if (!auth.check(token)) return next(httpError(401, "Nicht angemeldet"));
+  const user = userFrom(req);
+  if (!user) return next(httpError(401, "Nicht angemeldet"));
   if (!apiLimiter.take(token)) return next(httpError(429, "Zu viele Anfragen"));
+  req.user = user;
   next();
 });
 
-api.get("/session", (_req, res) => res.json({ ok: true, version: VERSION }));
+function stationInfo(u) {
+  return { key: u.stationKey, listeners: countSockets((ws) => ws.kind === "listener" && ws.ownerId === u.id) };
+}
 
-api.post("/sessions/revoke-all", (_req, res) => {
-  auth.revokeAll();
+api.get("/session", (req, res) => {
+  const u = req.user;
+  res.json({
+    ok: true, version: VERSION, user: UserStore.public(u),
+    ...(u.role === "admin" ? {} : { station: stationInfo(u) }),
+  });
+});
+
+// Eigene Sitzungen überall beenden (gilt nur für den eigenen Account).
+api.post("/sessions/revoke-all", (req, res) => {
+  auth.revokeUser(req.user.id);
   auth.clearCookie(res);
+  closeSockets((ws) => ws.kind !== "listener" && ws.userId === req.user.id, 4001, "Abgemeldet");
   res.json({ ok: true });
 });
 
+// ---------- Admin (nur Verwaltung, kein eigenes Radio) ----------
+
+const admin = express.Router();
+admin.use((req, _res, next) => next(req.user.role === "admin" ? undefined : httpError(403, "Nur für den Admin")));
+
+function userRow(u) {
+  const usage = library.usage(u.id);
+  return {
+    ...UserStore.public(u),
+    tracks: usage.tracks,
+    bytes: usage.bytes,
+    playlists: playlists.list(u.id).length,
+    sessions: auth.countFor(u.id),
+    listeners: countSockets((ws) => ws.kind === "listener" && ws.ownerId === u.id),
+    onAir: stations.peek(u.id)?.playingTrackIds().length ?? 0,
+  };
+}
+
+admin.get("/users", (_req, res) => {
+  res.json({
+    users: users.list().map(userRow),
+    legacy: { tracks: library.list(null).length, playlists: playlists.list(null).length },
+    adminName: users.adminName,
+  });
+});
+
+admin.post("/users", (req, res) => {
+  const u = users.create({ name: req.body?.name, password: req.body?.password });
+  console.log(`[admin] Account „${u.name}“ angelegt`);
+  res.json(userRow(u));
+});
+
+admin.patch("/users/:id", (req, res) => {
+  const { name, password } = req.body ?? {};
+  if (!users.users.has(req.params.id)) throw httpError(404, "Account nicht gefunden");
+  if (name != null) users.rename(req.params.id, name);
+  if (password != null) {
+    users.setPassword(req.params.id, password);
+    auth.revokeUser(req.params.id); // altes Passwort → alle Geräte neu anmelden
+    closeSockets((ws) => ws.kind === "app" && ws.userId === req.params.id, 4001, "Passwort geändert");
+  }
+  res.json(userRow(users.get(req.params.id)));
+});
+
+admin.post("/users/:id/revoke-sessions", (req, res) => {
+  if (!users.users.has(req.params.id)) throw httpError(404, "Account nicht gefunden");
+  auth.revokeUser(req.params.id);
+  closeSockets((ws) => ws.kind === "app" && ws.userId === req.params.id, 4001, "Abgemeldet");
+  res.json({ ok: true });
+});
+
+admin.delete("/users/:id", (req, res) => {
+  const u = users.users.get(req.params.id);
+  if (!u) throw httpError(404, "Account nicht gefunden");
+  deleteUser(u.id);
+  console.log(`[admin] Account „${u.name}“ gelöscht`);
+  res.json({ ok: true });
+});
+
+admin.post("/legacy/assign", (req, res) => {
+  const u = users.users.get(String(req.body?.userId ?? ""));
+  if (!u) throw httpError(404, "Account nicht gefunden");
+  res.json(assignLegacy(u.id));
+});
+
+admin.get("/cleanup", (_req, res) => {
+  const owners = new Map(users.list().map((u) => [u.id, u.name]));
+  res.json({
+    settings: cleanup.settings,
+    modes: CLEANUP_MODES,
+    stats: cleanup.stats(),
+    candidates: cleanup.candidates().map(({ media: m, linked, lastUsed }) => ({
+      id: m.id, title: m.title, source: m.source, lastUsed,
+      size: cleanup.fileSize(m), archivable: cleanup.canArchive(m),
+      owners: [...new Set(linked.map((t) => owners.get(t.ownerId) ?? "ohne Account"))],
+    })),
+  });
+});
+
+admin.put("/cleanup/settings", (req, res) => {
+  const settings = cleanup.updateSettings(req.body ?? {});
+  broadcastLibrary(null); // Markierungen neu berechnen lassen
+  res.json(settings);
+});
+
+admin.post("/cleanup/run", (req, res) => {
+  const { action, ids } = req.body ?? {};
+  if (action !== "archive" && action !== "delete") throw httpError(400, "Unbekannte Aktion");
+  res.json(cleanup.run(action, Array.isArray(ids) ? ids.map(String) : undefined));
+});
+
+api.use("/admin", admin);
+
+// ---------- Ab hier: das eigene Radio eines Accounts ----------
+
+api.use((req, _res, next) => {
+  if (req.user.role === "admin") return next(httpError(403, "Der Admin hat kein eigenes Radio – bitte mit einem Account anmelden."));
+  req.station = stations.get(req.user.id);
+  next();
+});
+
+api.post("/account/password", (req, res) => {
+  const { current, password } = req.body ?? {};
+  if (!users.verify(req.user.name, current)) throw httpError(403, "Aktuelles Passwort ist falsch");
+  users.setPassword(req.user.id, password);
+  // Andere Geräte abmelden, dieses bleibt angemeldet.
+  const token = Auth.tokenFrom(req);
+  auth.revokeUser(req.user.id);
+  const fresh = auth.createSession({ userId: req.user.id, ip: req.ip, ua: String(req.get("user-agent") || "").slice(0, 200) });
+  auth.setCookie(req, res, fresh);
+  auth.revoke(token);
+  res.json({ ok: true });
+});
+
+api.get("/station", (req, res) => res.json(stationInfo(req.user)));
+
+api.post("/station/regenerate", (req, res) => {
+  const u = users.regenerateKey(req.user.id);
+  // Wer mit dem alten Schlüssel zuhört, fliegt raus.
+  closeSockets((ws) => ws.kind === "listener" && ws.ownerId === u.id, 4004, "Sender-Schlüssel wurde geändert");
+  res.json(stationInfo(u));
+});
+
+/** Track des angemeldeten Accounts oder 404. */
+function ownTrack(req, id) {
+  const t = library.getOwned(String(id ?? ""), req.user.id);
+  if (!t) throw httpError(404, "Track nicht gefunden");
+  return t;
+}
+function ownPlaylist(req, id) {
+  const p = playlists.getOwned(String(id ?? ""), req.user.id);
+  if (!p) throw httpError(404, "Playlist nicht gefunden");
+  return p;
+}
+
 // ---------- Bibliothek ----------
 
-api.get("/state", (_req, res) => res.json(channels.snapshot()));
-api.get("/tracks", (_req, res) => {
-  const stale = new Set(cleanup.candidates().map((t) => t.id));
-  res.json(library.list().map((t) => ({ ...t, stale: stale.has(t.id) })));
+const publicTrack = ({ ownerId, data, ...t }) => ({ ...t, data: data?.origin ? { origin: data.origin } : {} });
+
+api.get("/state", (req, res) => res.json(req.station.channels.snapshot()));
+api.get("/tracks", (req, res) => {
+  const stale = cleanup.staleTrackIds();
+  res.json(library.list(req.user.id).map((t) => ({ ...publicTrack(t), stale: stale.has(t.id) })));
 });
 
 api.patch("/tracks/:id", (req, res) => {
+  ownTrack(req, req.params.id);
   const { title, kind, tags, pinned } = req.body ?? {};
   const patch = {};
   if (pinned != null) patch.pinned = !!pinned;
@@ -237,21 +419,23 @@ api.patch("/tracks/:id", (req, res) => {
   if (kind) patch.kind = kindOf(kind);
   if (Array.isArray(tags)) patch.tags = tags.slice(0, 20).map((t) => String(t).slice(0, 40));
   const t = library.update(req.params.id, patch);
-  if (!t) throw httpError(404, "Track nicht gefunden");
-  channels.refreshTrack(t);
-  res.json(t);
+  req.station.channels.refreshTrack(t);
+  res.json(publicTrack(t));
 });
 
 api.delete("/tracks/:id", (req, res) => {
-  if (!library.get(req.params.id)) throw httpError(404, "Track nicht gefunden");
+  ownTrack(req, req.params.id);
   deleteTrack(req.params.id);
   res.json({ ok: true });
 });
 
-api.get("/backup", (_req, res) => {
+api.get("/backup", (req, res) => {
   const day = new Date().toISOString().slice(0, 10);
-  res.attachment(`foundry-radio-library-${day}.json`);
-  res.json({ version: 3, exportedAt: Date.now(), tracks: library.list(), playlists: playlists.list() });
+  res.attachment(`foundry-radio-${req.user.name}-${day}.json`);
+  res.json({
+    version: 4, exportedAt: Date.now(), account: req.user.name,
+    tracks: library.list(req.user.id).map(publicTrack), playlists: playlists.list(req.user.id),
+  });
 });
 
 // ---------- Quellen ----------
@@ -259,7 +443,7 @@ api.get("/backup", (_req, res) => {
 api.get("/sources", (_req, res) => res.json(sources.describe()));
 
 api.get("/sources/:id/browse", async (req, res) => {
-  res.json(await sources.browse(req.params.id, req.query.q));
+  res.json(await sources.browse(req.params.id, req.query.q, req.user.id));
 });
 
 const upload = multer({
@@ -290,18 +474,18 @@ api.post("/sources/:id/add", upload.array("files", 50), async (req, res) => {
 
   let result;
   try {
-    result = await sources.add(req.params.id, { input, files, kind: kindOf(kind), action });
+    result = await sources.add(req.params.id, { input, files, kind: kindOf(kind), action, ownerId: req.user.id });
   } catch (err) {
     // Hochgeladene Dateien, die keiner übernommen hat, wieder löschen.
-    const used = new Set(library.list().map((t) => t.file));
+    const used = new Set(library.mediaList().map((m) => m.file));
     for (const f of files) if (!used.has(f.filename)) fs.rm(f.path, { force: true }, () => {});
     throw err;
   }
 
   const first = result.tracks[0];
-  if (result.play && first && first.status !== "error") playTrack(first.kind, first);
+  if (result.play && first && first.status !== "error") req.station.playTrack(first.kind, first);
   else for (const t of result.tracks) if (t.status === "archived") sources.restore(t); // erneut hinzugefügt
-  res.json(result.tracks);
+  res.json(result.tracks.map(publicTrack));
 });
 
 // ---------- Kanäle ----------
@@ -309,21 +493,16 @@ api.post("/sources/:id/add", upload.array("files", 50), async (req, res) => {
 api.post("/channels/:ch/:action", (req, res) => {
   const { ch, action } = req.params;
   const body = req.body ?? {};
+  const { channels, player } = req.station;
   channels.get(ch); // validiert
   switch (action) {
-    case "play": {
-      const t = library.get(body.trackId);
-      if (!t) throw httpError(404, "Track nicht gefunden");
-      playTrack(ch, t, { fade: body.fade, position: +body.position || 0 });
+    case "play": req.station.playTrack(ch, ownTrack(req, body.trackId), { fade: body.fade, position: +body.position || 0 }); break;
+    case "stop": req.station.stop(ch, { fade: body.fade }); break;
+    case "playlist":
+      ownPlaylist(req, body.playlistId);
+      if (body.trackId) ownTrack(req, body.trackId);
+      player.start(ch, body.playlistId, { startTrackId: body.trackId, fade: body.fade });
       break;
-    }
-    case "stop": {
-      const loop = player.release(ch);
-      channels.stop(ch, { fade: body.fade });
-      if (loop != null) channels.set(ch, { loop });
-      break;
-    }
-    case "playlist": player.start(ch, body.playlistId, { startTrackId: body.trackId, fade: body.fade }); break;
     case "next": player.step(ch, 1); break;
     case "prev": player.step(ch, -1); break;
     case "pause": channels.pause(ch); break;
@@ -337,29 +516,26 @@ api.post("/channels/:ch/:action", (req, res) => {
 
 // ---------- Playlists ----------
 
-api.get("/playlists", (_req, res) => res.json(playlists.list()));
+api.get("/playlists", (req, res) => res.json(playlists.list(req.user.id)));
 
 api.post("/playlists", (req, res) => {
-  res.json(playlists.create({ name: req.body?.name, kind: req.body?.kind }));
+  res.json(playlists.create({ name: req.body?.name, kind: req.body?.kind, ownerId: req.user.id }));
 });
 
 api.patch("/playlists/:id", (req, res) => {
+  ownPlaylist(req, req.params.id);
   const body = req.body ?? {};
   if (Array.isArray(body.trackIds)) {
-    body.trackIds = [...new Set(body.trackIds.map(String))].filter((id) => library.get(id));
+    body.trackIds = [...new Set(body.trackIds.map(String))].filter((id) => library.getOwned(id, req.user.id));
   }
-  const p = playlists.update(req.params.id, body);
-  if (!p) throw httpError(404, "Playlist nicht gefunden");
-  res.json(p);
+  res.json(playlists.update(req.params.id, body));
 });
 
 api.post("/playlists/:id/tracks", (req, res) => {
-  const p = playlists.get(req.params.id);
-  if (!p) throw httpError(404, "Playlist nicht gefunden");
+  const p = ownPlaylist(req, req.params.id);
   const ids = [].concat(req.body?.trackIds ?? req.body?.trackId ?? []).map(String);
   for (const id of ids) {
-    const t = library.get(id);
-    if (!t) throw httpError(404, "Track nicht gefunden");
+    const t = ownTrack(req, id);
     if (t.live) throw httpError(400, `„${t.title}“ ist ein Live-Stream und hat kein Ende – passt nicht in eine Playlist`);
   }
   const fresh = ids.filter((id) => !p.trackIds.includes(id));
@@ -367,42 +543,17 @@ api.post("/playlists/:id/tracks", (req, res) => {
 });
 
 api.delete("/playlists/:id", (req, res) => {
-  if (!playlists.remove(req.params.id)) throw httpError(404, "Playlist nicht gefunden");
+  ownPlaylist(req, req.params.id);
+  playlists.remove(req.params.id);
   res.json({ ok: true });
-});
-
-// ---------- Aufräumen ----------
-
-api.get("/cleanup", (_req, res) => {
-  res.json({
-    settings: cleanup.settings,
-    modes: CLEANUP_MODES,
-    stats: cleanup.stats(),
-    candidates: cleanup.candidates().map((t) => ({
-      id: t.id, title: t.title, source: t.source, lastUsed: cleanup.lastUsed(t),
-      size: cleanup.fileSize(t), archivable: cleanup.canArchive(t),
-    })),
-  });
-});
-
-api.put("/cleanup/settings", (req, res) => {
-  const settings = cleanup.updateSettings(req.body ?? {});
-  broadcast({ type: "library" }); // Markierungen neu berechnen lassen
-  res.json(settings);
-});
-
-api.post("/cleanup/run", (req, res) => {
-  const { action, ids } = req.body ?? {};
-  if (action !== "archive" && action !== "delete") throw httpError(400, "Unbekannte Aktion");
-  res.json(cleanup.run(action, Array.isArray(ids) ? ids.map(String) : undefined));
 });
 
 app.use("/api", api);
 
-// ---------- Medien (öffentlich lesbar, IDs sind nicht erratbar) ----------
+// ---------- Medien (öffentlich lesbar, IDs sind nicht erratbar; geteilt zwischen Accounts) ----------
 
 app.get("/media/:id", (req, res, next) => {
-  const t = library.get(req.params.id);
+  const t = library.getMedia(req.params.id);
   if (!t) return next(httpError(404, "Nicht gefunden"));
   res.set("Access-Control-Allow-Origin", "*");
 
@@ -463,6 +614,7 @@ app.get("/module/foundry-radio.zip", async (req, res) => {
 
 app.use(express.static(path.join(__dirname, "../public"), {
   index: "index.html",
+  extensions: ["html"], // /admin → admin.html
   // no-cache = immer beim Server nachfragen (per ETag, kostet kaum etwas) → nach einem Update
   // lädt der Browser sofort die neue Oberfläche statt einer zwischengespeicherten.
   setHeaders: (res) => res.set({
@@ -479,32 +631,87 @@ app.use((err, _req, res, _next) => {
   res.status(status).json({ error: status >= 500 ? "Interner Fehler – siehe Server-Log" : err.message });
 });
 
-// ---------- WebSocket: Status an alle (nur lesend) ----------
+// ---------- WebSocket ----------
+//
+// Drei Arten von Verbindungen:
+//   /ws?station=<Schlüssel>  Foundry-Clients: hören nur den Sender dieses Accounts (nur lesend)
+//   /ws?app=1                Web-App eines angemeldeten Accounts (Cookie): Zustand + Änderungs-Hinweise
+//                            für die eigene Bibliothek; der Admin bekommt nur Hinweise für die Übersicht
+// Ohne gültigen Schlüssel wird die Verbindung mit einem Code (4002/4004) geschlossen.
 
 const server = http.createServer(app);
 const wss = new WebSocketServer({ server, path: "/ws", maxPayload: 1024 });
 const wsLimiter = new RateLimiter({ limit: 60, windowMs: 60_000 });
 
-function broadcast(msg) {
+function send(ws, msg) { if (ws.readyState === 1) ws.send(typeof msg === "string" ? msg : JSON.stringify(msg)); }
+function sendWhere(pred, msg) {
   const data = JSON.stringify(msg);
-  for (const c of wss.clients) if (c.readyState === 1) c.send(data);
+  for (const c of wss.clients) if (pred(c)) send(c, data);
+}
+function countSockets(pred) { let n = 0; for (const c of wss.clients) if (c.readyState === 1 && pred(c)) n++; return n; }
+function closeSockets(pred, code, reason) { for (const c of wss.clients) if (pred(c)) c.close(code, reason); }
+
+let adminTimer = null;
+/** Admin-Übersicht neu laden lassen (gebündelt). */
+function notifyAdmin() {
+  clearTimeout(adminTimer);
+  adminTimer = setTimeout(() => sendWhere((c) => c.kind === "admin", { type: "admin" }), 500);
 }
 
-channels.onChange((snap) => broadcast({ type: "state", ...snap }));
-library.onChange(() => broadcast({ type: "library" }));
-playlists.onChange(() => broadcast({ type: "playlists" }));
+/** owners: Set betroffener Accounts oder null = alle. */
+function broadcastLibrary(owners) {
+  sendWhere((c) => c.kind === "app" && (!owners || owners.has(c.ownerId)), { type: "library" });
+  notifyAdmin();
+}
+
+stations.onState((ownerId, snap) => {
+  sendWhere((c) => c.ownerId === ownerId && c.kind !== "admin", { type: "state", ...snap });
+  notifyAdmin();
+});
+library.onChange((owners) => broadcastLibrary(owners));
+playlists.onChange(() => { sendWhere((c) => c.kind === "app", { type: "playlists" }); notifyAdmin(); });
+users.onChange(notifyAdmin);
+
+const sameOrigin = (req) => {
+  const origin = req.headers.origin;
+  if (!origin) return true;
+  try { return new URL(origin).host === req.headers.host; } catch { return false; }
+};
 
 wss.on("connection", (ws, req) => {
   ws.isAlive = true;
   ws.on("pong", () => (ws.isAlive = true));
-  ws.send(JSON.stringify({ type: "state", ...channels.snapshot() }));
+  const params = new URL(req.url, "http://x").searchParams;
+
+  if (params.has("app")) {
+    const user = sameOrigin(req) ? userFrom(req) : null;
+    if (!user) return ws.close(4001, "Nicht angemeldet");
+    ws.userId = user.id;
+    if (user.role === "admin") ws.kind = "admin";
+    else {
+      ws.kind = "app";
+      ws.ownerId = user.id;
+      send(ws, { type: "state", ...stations.get(user.id).channels.snapshot() });
+    }
+  } else {
+    const key = params.get("station");
+    if (!key) return ws.close(4002, "Kein Sender-Schlüssel eingestellt");
+    const user = users.byStationKey(key);
+    if (!user) return ws.close(4004, "Unbekannter Sender-Schlüssel");
+    ws.kind = "listener";
+    ws.ownerId = user.id;
+    send(ws, { type: "state", ...stations.get(user.id).channels.snapshot() });
+    notifyAdmin();
+    ws.on("close", notifyAdmin);
+  }
+
   const key = `${req.socket.remoteAddress}:${req.socket.remotePort}`;
   ws.on("message", (raw) => {
     if (!wsLimiter.take(key)) return;
     let msg;
     try { msg = JSON.parse(raw); } catch { return; }
     if (msg?.type === "ping" && Number.isFinite(msg.t0)) {
-      ws.send(JSON.stringify({ type: "pong", t0: msg.t0, server: Date.now() }));
+      send(ws, { type: "pong", t0: msg.t0, server: Date.now() });
     }
   });
 });
@@ -520,6 +727,7 @@ setInterval(() => {
 server.listen(PORT, () => {
   console.log(`foundry-radio v${VERSION} läuft auf Port ${PORT} (Daten: ${DATA_DIR})`);
   if (!PUBLIC_URL) console.log("Hinweis: PUBLIC_URL nicht gesetzt – Modul-Manifest nutzt die Request-Adresse.");
+  console.log(`Admin: „${users.adminName}“ · ${users.list().length} Account(s)` + (users.list().length ? "" : " – lege unter /admin den ersten an."));
   if (env.RADIO_PASSWORD && !env.RADIO_PASSWORD_HASH) {
     console.log("Hinweis: Passwort steht im Klartext in der Konfiguration – RADIO_PASSWORD_HASH ist sicherer (siehe README).");
   }

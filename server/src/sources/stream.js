@@ -19,6 +19,6 @@ export default {
     let url;
     try { url = new URL(input.url); } catch { throw ctx.error(400, "Ungültige URL"); }
     if (!/^https?:$/.test(url.protocol)) throw ctx.error(400, "Nur http(s)-Links");
-    return ctx.createTrack({ title: input.title?.trim() || url.hostname, kind, url: url.href, live: true });
+    return ctx.createTrack({ title: input.title?.trim() || url.hostname, kind, url: url.href, live: true, key: url.href, ownTitle: !!input.title?.trim() });
   },
 };
