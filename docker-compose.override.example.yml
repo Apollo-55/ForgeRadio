@@ -8,13 +8,14 @@
 services:
   foundry-radio:
     environment:
-      # Pflicht: eins von beiden
+      # Pflicht: Admin-Passwort, eins von beiden. Der Admin (Name „admin“) legt unter /admin die Accounts an.
       RADIO_PASSWORD: "bitte-aendern"
       # RADIO_PASSWORD_HASH: "scrypt$$32768$$…"   # sicherer, siehe README („$“ als „$$“ schreiben)
 
       PUBLIC_URL: "https://radio.example.com"     # öffentliche HTTPS-Adresse des Radios
 
       # Optional
+      # ADMIN_USER: "admin"                       # Benutzername des Admins
       # FOUNDRY_URL: "https://foundry.example.com"  # nur nötig, wenn Foundry NICHT unter derselben Domain läuft
       # PUID: "1000"                              # Benutzer-/Gruppen-ID für ./data (id -u / id -g)
       # PGID: "1000"

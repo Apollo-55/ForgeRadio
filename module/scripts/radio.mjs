@@ -28,6 +28,17 @@ Hooks.once("init", () => {
     default: "",
     onChange: () => radio?.reconnect(),
   });
+  // Welcher Sender in dieser Welt läuft: Schlüssel aus der Web-App („Mein Sender & Konto“).
+  // Bewusst ohne Voreinstellung – jede Welt trägt den Sender ihres GMs ein.
+  game.settings.register(MOD, "stationKey", {
+    name: "FOUNDRY_RADIO.Settings.StationKey.Name",
+    hint: "FOUNDRY_RADIO.Settings.StationKey.Hint",
+    scope: "world",
+    config: true,
+    type: String,
+    default: "",
+    onChange: () => radio?.reconnect(),
+  });
   game.settings.register(MOD, "enabled", {
     name: "FOUNDRY_RADIO.Settings.Enabled.Name",
     hint: "FOUNDRY_RADIO.Settings.Enabled.Hint",
@@ -166,19 +177,33 @@ class RadioClient {
     this.window.render({ force: true });
   }
 
+  get stationKey() { return game.settings.get(MOD, "stationKey")?.trim() ?? ""; }
+
+  /** Kein (gültiger) Sender: alles verstummen lassen. */
+  silence() {
+    this.state = null;
+    for (const p of Object.values(this.players)) p.retire(0);
+  }
+
   connect() {
     const base = this.serverUrl;
     if (!base) { if (game.user.isGM) ui.notifications.warn(t("NoServer")); return; }
+    const key = this.stationKey;
+    if (!key) {
+      this.silence();
+      if (game.user.isGM) ui.notifications.warn(t("NoStation"));
+      return;
+    }
     if (location.protocol === "https:" && base.startsWith("http:")) {
       if (game.user.isGM) ui.notifications.error(t("MixedContent"), { permanent: true });
       return;
     }
-    const wsUrl = base.replace(/^http/, "ws") + "/ws";
+    const wsUrl = base.replace(/^http/, "ws") + "/ws?station=" + encodeURIComponent(key);
     const ws = new WebSocket(wsUrl);
     this.ws = ws;
 
     ws.addEventListener("open", () => {
-      log("verbunden mit", wsUrl);
+      log("verbunden mit", base);
       if (this.warned && game.user.isGM) ui.notifications.info(t("Reconnected"));
       this.retry = 0;
       this.warned = false;
@@ -193,10 +218,19 @@ class RadioClient {
       if (msg.type === "pong") this.onPong(msg);
       else if (msg.type === "state") this.onState(msg);
     });
-    ws.addEventListener("close", () => {
+    ws.addEventListener("close", (ev) => {
       if (this.ws !== ws) return; // bewusst ersetzt
       this.connected = false;
       this.updateStatusButtons();
+      // Schlüssel fehlt/ungültig/neu erzeugt oder Account gelöscht: nicht endlos neu versuchen –
+      // erst wieder, wenn der GM einen Schlüssel einträgt (onChange → reconnect).
+      if (ev.code === 4002 || ev.code === 4003 || ev.code === 4004) {
+        this.ws = null;
+        this.silence();
+        log("Sender abgelehnt:", ev.code, ev.reason);
+        if (game.user.isGM) ui.notifications.error(t("BadStation"), { permanent: true });
+        return;
+      }
       const delay = Math.min(15_000, 1000 * 2 ** this.retry++);
       if (this.retry === 4 && game.user.isGM && !this.warned) {
         this.warned = true;

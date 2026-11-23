@@ -5,6 +5,10 @@
         "Name": "Radio-Server-Adresse",
         "Hint": "z. B. https://radio.example.com – leer lassen, um die Adresse aus dem Installations-Manifest zu verwenden."
       },
+      "StationKey": {
+        "Name": "Sender-Schlüssel",
+        "Hint": "Der Schlüssel deines Senders aus der Radio-Web-App (Bereich „Mein Sender & Konto“). Ohne Schlüssel spielt in dieser Welt nichts."
+      },
       "Enabled": {
         "Name": "Radio abspielen",
         "Hint": "Musik aus ForgeRadio auf diesem Gerät abspielen. Lautstärke über die normalen Regler „Playlists“ (Musik) und „Ambient“ (Ambience)."
@@ -27,6 +31,8 @@
     "ClickToPlay": "ForgeRadio: Klicke einmal irgendwo ins Fenster, damit die Musik starten darf.",
     "Window": {
       "OpenTab": "Vollansicht im Browser-Tab"
-    }
+    },
+    "NoStation": "ForgeRadio: Kein Sender eingestellt. Trage den Sender-Schlüssel aus der Radio-Web-App in den Moduleinstellungen ein.",
+    "BadStation": "ForgeRadio: Der Sender-Schlüssel ist ungültig oder wurde neu erzeugt. Bitte den aktuellen Schlüssel aus der Radio-Web-App in den Moduleinstellungen eintragen."
   }
 }

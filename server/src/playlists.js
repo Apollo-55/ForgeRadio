@@ -14,24 +14,37 @@ export class PlaylistStore {
     this.items = new Map();
     this.listeners = new Set();
     try {
-      for (const p of JSON.parse(fs.readFileSync(this.file, "utf8")).playlists ?? []) this.items.set(p.id, p);
+      // Playlists von vor den Accounts haben noch keinen Besitzer (ownerId null) – der Admin weist sie zu.
+      for (const p of JSON.parse(fs.readFileSync(this.file, "utf8")).playlists ?? []) {
+        p.ownerId ??= null;
+        this.items.set(p.id, p);
+      }
     } catch { /* noch keine Playlists */ }
   }
 
   #save() {
     const tmp = this.file + ".tmp";
-    fs.writeFileSync(tmp, JSON.stringify({ version: 1, playlists: [...this.items.values()] }, null, 2));
+    fs.writeFileSync(tmp, JSON.stringify({ version: 2, playlists: [...this.items.values()] }, null, 2));
     fs.renameSync(tmp, this.file);
     for (const fn of this.listeners) fn();
   }
 
   onChange(fn) { this.listeners.add(fn); }
-  list() { return [...this.items.values()].sort((a, b) => a.name.localeCompare(b.name, "de")); }
-  get(id) { return this.items.get(id); }
+  offChange(fn) { this.listeners.delete(fn); }
 
-  create({ name, kind }) {
+  /** Playlists eines Accounts (ownerId) oder – ohne Angabe – alle. */
+  list(ownerId) {
+    return [...this.items.values()]
+      .filter((p) => ownerId === undefined || p.ownerId === ownerId)
+      .sort((a, b) => a.name.localeCompare(b.name, "de"));
+  }
+  get(id) { return this.items.get(id); }
+  getOwned(id, ownerId) { const p = this.items.get(id); return p && p.ownerId === ownerId ? p : undefined; }
+
+  create({ name, kind, ownerId }) {
     const p = {
       id: crypto.randomBytes(6).toString("base64url"),
+      ownerId,
       name: cleanName(name) || "Neue Playlist",
       kind: kind === "ambience" ? "ambience" : "music",
       trackIds: [],
@@ -72,6 +85,25 @@ export class PlaylistStore {
     }
     if (changed) this.#save();
   }
+
+  /** In allen Playlists eine Track-ID durch eine andere ersetzen (Doppelte entfallen). */
+  replaceTrack(oldId, newId) {
+    for (const p of this.items.values()) {
+      if (!p.trackIds.includes(oldId)) continue;
+      p.trackIds = [...new Set(p.trackIds.map((t) => (t === oldId ? newId : t)))];
+    }
+    this.#save();
+  }
+
+  setOwner(id, ownerId) {
+    const p = this.items.get(id);
+    if (p) { p.ownerId = ownerId; this.#save(); }
+  }
+
+  removeOwner(ownerId) {
+    for (const p of [...this.items.values()]) if (p.ownerId === ownerId) this.items.delete(p.id);
+    this.#save();
+  }
 }
 
 const cleanName = (s) => String(s ?? "").trim().slice(0, 80);
@@ -97,9 +129,19 @@ export class PlaylistPlayer {
     this.prepare = prepare; // archivierte Tracks vor dem Abspielen neu laden
     this.queues = Object.fromEntries(CHANNEL_IDS.map((id) => [id, null])); // { playlistId, order, index, savedLoop }
     this.timers = {};
+    this.disposed = false;
     channels.onChange(() => this.#reschedule());
-    store.onChange(() => this.#refreshAll());
-    library.onChange(() => this.#refreshAll());
+    this.refresh = () => { if (!this.disposed) this.#refreshAll(); };
+    store.onChange(this.refresh);
+    library.onChange(this.refresh);
+  }
+
+  /** Sender wird entfernt (Account gelöscht): Timer stoppen, nicht mehr reagieren. */
+  dispose() {
+    this.disposed = true;
+    for (const id of CHANNEL_IDS) clearTimeout(this.timers[id]);
+    this.store.offChange(this.refresh);
+    this.library.listeners.delete(this.refresh);
   }
 
   /** Kann der Track in einer Playlist laufen? (braucht ein Ende → keine Live-Streams) */
@@ -234,7 +276,7 @@ export class PlaylistPlayer {
       clearTimeout(this.timers[id]);
       const q = this.queues[id];
       const ch = this.channels.state[id];
-      if (!q) continue;
+      if (!q || this.disposed) continue;
       // Der Playlist-Modus wurde von außen beendet (z. B. Stopp) → Warteschlange verwerfen.
       if (ch.playlist?.id !== q.playlistId) { this.queues[id] = null; continue; }
       if (!ch.track || !ch.playing || ch.loop) continue;

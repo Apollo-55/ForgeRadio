@@ -16,7 +16,10 @@ Ziel: Eine eigene Radio-Web-App, in der der GM Musik auswählt. Sie läuft synch
 
 * **Der Server ist die einzige Quelle der Wahrheit.** Er kennt pro Kanal den Track, den Startzeitpunkt, Pause, Lautstärke und Loop.
 * **Jeder Foundry-Client verbindet sich direkt und nur lesend** mit dem Server. Der GM-Client muss also nichts weiterleiten. Späteinsteiger und Reloads bekommen sofort den aktuellen Stand und springen an die richtige Stelle.
-* **Steuern geht nur über die Web-UI bzw. REST-API**, geschützt mit `RADIO_PASSWORD`.
+* **Accounts:** Der Admin (`ADMIN_USER` + `RADIO_PASSWORD`) legt unter `/admin` Accounts an und hat selbst kein Radio. Jeder Account hat eine eigene Bibliothek, eigene Playlists und einen eigenen **Sender** (Kanäle + Playlist-Steuerung, `station.js`).
+* **Steuern geht nur über die Web-UI bzw. REST-API**, mit Benutzername + Passwort. Jede Anfrage prüft, dass Track/Playlist dem Account gehören.
+* **Zuhören per Sender-Schlüssel:** Foundry verbindet sich mit `/ws?station=<Schlüssel>` und bekommt nur den Zustand dieses Senders. Ohne Schlüssel gibt es keinen Standard-Sender.
+* **Geteilte Dateien:** `library.json` trennt `media` (Datei/URL, einmal pro Quelle, erkannt über `key`) und `tracks` (Eintrag pro Account). Eine Datei wird erst gelöscht, wenn kein Track mehr auf sie verweist.
 * **Zwei Kanäle laufen parallel:** `music` und `ambience` (z. B. Taverne + Regen). In Foundry hängen sie an den Reglern „Playlist-Lautstärke“ bzw. „Ambient-Lautstärke“ jedes Spielers.
 * **Uhren-Sync:** Clients messen per Ping/Pong den Versatz zur Serveruhr und korrigieren Drift (> 1,5 s).
 
@@ -43,3 +46,5 @@ Jede Quelle ist eine Datei (`server/src/sources/*.js` oder ohne Neubau in `/data
 3. (zurückgestellt) Foundry-Integration: Presets an Szenen koppeln (Szenenwechsel → Preset), kleines „Jetzt läuft“-Overlay optional.
 4. ✅ Härtung: Sitzungs-Cookies statt Passwort im Browser, Passwort-Hash (scrypt), Login-Sperre und Rate-Limits, CSRF-Schutz, CSP, tägliche Bibliotheks-Backups und JSON-Export, `no-new-privileges`.
 5. ✅ Quellen als austauschbare Module (SOURCES.md).
+6. ✅ Mehrere Accounts: Verwaltung unter /admin, getrennte Bibliotheken und Playlists, ein Sender pro Account (gleichzeitiges Streamen), Dateien nur einmal gespeichert (Referenzzählung), Altbestand zuweisbar.
+   * später: mehrere Sender pro Account, Teilen zwischen Accounts, Speicher-Limits pro Account

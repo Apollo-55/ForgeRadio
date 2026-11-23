@@ -72,10 +72,10 @@ export default {
 
 | Funktion | Zweck |
 |---|---|
-| `ctx.createTrack({ title, kind, url?, file?, live?, duration?, tags?, data?, status? })` | Track anlegen. `url` = extern abspielen. `file` = Datei in `/data/media`. `live: true` = nicht spulbar. `data` = beliebige eigene Infos. |
-| `ctx.updateTrack(id, patch)` | Titel, Dauer usw. nachträglich setzen; ein laufender Track wird live aktualisiert |
-| `ctx.findTrack(t => …)` | vorhandenen Track dieser Quelle finden (Duplikate vermeiden) |
-| `ctx.import(track, input, { errorHint })` | **Im Hintergrund in eine lokale MP3 umwandeln.** Der Track spielt schon währenddessen. `input` = `{ url }` (ffmpeg liest direkt) oder `{ command, args }` (stdout eines Programms, z. B. yt-dlp). Status und Fehler verwaltet der Kern. |
+| `ctx.createTrack({ title, kind, url?, file?, live?, duration?, tags?, data?, status?, key?, ownTitle? })` | Track in der Bibliothek des angemeldeten Accounts anlegen. `url` = extern abspielen. `file` = Datei in `/data/media`. `live: true` = nicht spulbar. `data` = beliebige eigene Infos. **`key`** = Kennung der Quelle (z. B. Link oder Datei-Hash): Gibt es sie schon bei irgendeinem Account, wird sie nur verknüpft und das Ergebnis hat `linked: true` (bzw. `existing: true`, wenn dieser Account sie schon hat) – dann nichts herunterladen. `ownTitle: true` = der Titel stammt vom Benutzer, nicht von der Quelle. |
+| `ctx.updateTrack(id, patch)` | Titel, Dauer usw. nachträglich setzen (gilt für alle Accounts, die die Quelle verknüpft haben); ein laufender Track wird live aktualisiert |
+| `ctx.findTrack(t => …)` | vorhandenen Track dieser Quelle in der Bibliothek des Accounts finden |
+| `ctx.import(track, input, { errorHint })` | **Im Hintergrund in eine lokale MP3 umwandeln.** Der Track spielt schon währenddessen. Die Datei gehört allen verknüpften Tracks. `input` = `{ url }` (ffmpeg liest direkt) oder `{ command, args }` (stdout eines Programms, z. B. yt-dlp). Status und Fehler verwaltet der Kern. |
 | `ctx.probeDuration(pfad)` | Dauer einer Datei in Sekunden (ffprobe) |
 | `ctx.config(name, standard)` | liest die Umgebungsvariable `SOURCE_<ID>_<NAME>`, z. B. `SOURCE_MEINE_QUELLE_API_KEY` |
 | `ctx.error(status, text)` | Fehler, dessen Text in der Oberfläche angezeigt wird: `throw ctx.error(400, "…")` |

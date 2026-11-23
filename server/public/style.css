@@ -213,11 +213,11 @@ select.small { padding: 4px 8px; min-height: 30px; font-size: 0.9em; }
 .badge.archived { color: #7fb2e5; }
 button.pin { opacity: 0.45; }
 button.pin.active { opacity: 1; border-color: var(--accent); }
-.cleanup summary { display: flex; align-items: baseline; gap: 10px; cursor: pointer; list-style: none; flex-wrap: wrap; }
-.cleanup summary::-webkit-details-marker { display: none; }
-.cleanup summary::before { content: "▸"; color: var(--muted); }
-.cleanup details[open] summary::before { content: "▾"; }
-.cleanup summary .muted { font-size: 0.9rem; }
+.fold summary { display: flex; align-items: baseline; gap: 10px; cursor: pointer; list-style: none; flex-wrap: wrap; }
+.fold summary::-webkit-details-marker { display: none; }
+.fold summary::before { content: "▸"; color: var(--muted); }
+.fold details[open] summary::before { content: "▾"; }
+.fold summary .muted { font-size: 0.9rem; }
 .cleanup-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; margin-top: 12px; }
 .cleanup-settings label { min-width: 0; max-width: 100%; }
 .cleanup-body .hint { margin: 0; }
@@ -269,7 +269,7 @@ body.previewing .toast { bottom: 96px; }
 /* Kompakte Ansicht (Fenster in Foundry) */
 #full-view { display: none; }
 body.compact #full-view { display: inline-flex; }
-body.compact #backup, body.compact #logout-all, body.compact .add, body.compact .cleanup { display: none; }
+body.compact #backup, body.compact #logout-all, body.compact .add, body.compact .fold { display: none; }
 body.compact main { padding: 8px; gap: 8px; }
 body.compact .card, body.compact .deck { padding: 10px; }
 body.compact .topbar h1 { font-size: 1rem; }
@@ -281,3 +281,17 @@ body.compact .track { flex-wrap: nowrap; padding: 6px 8px; }
 body.compact .track .actions { width: auto; flex-wrap: nowrap; }
 body.compact .track .info { font-size: 0.75rem; }
 body.compact .lib-head { margin-bottom: 8px; }
+
+/* Account & Sender */
+.who { color: var(--muted); font-size: 0.9rem; }
+.station-key { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.station-key input { flex: 1 1 260px; font-family: ui-monospace, monospace; }
+.pw-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.pw-form input { flex: 1 1 180px; }
+.fold h3 { margin: 0; font-size: 0.95rem; font-weight: 600; }
+
+/* Admin */
+.users { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.new-user { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.new-user input { flex: 1 1 180px; }
+.legacy { border-left: 3px solid var(--accent); }

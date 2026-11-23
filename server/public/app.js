@@ -55,14 +55,14 @@ function esc(s) {
 function showLogin() {
   $("#app").hidden = true;
   $("#login").hidden = false;
-  $("#login-password").focus();
+  ($("#login-user").value ? $("#login-password") : $("#login-user")).focus();
 }
 
 $("#login-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   const err = $("#login-error");
   try {
-    await api("login", { method: "POST", body: { password: $("#login-password").value } });
+    await api("login", { method: "POST", body: { username: $("#login-user").value.trim(), password: $("#login-password").value } });
   } catch (ex) {
     err.textContent = ex.message;
     err.hidden = false;
@@ -75,11 +75,13 @@ $("#login-form").addEventListener("submit", async (e) => {
 
 $("#logout").addEventListener("click", run(async () => {
   await api("logout", { method: "POST" });
+  ws?.close(4001);
   showLogin();
 }));
 $("#logout-all").addEventListener("click", run(async () => {
   if (!confirm("Alle angemeldeten Geräte (auch dieses) abmelden?")) return;
   await api("sessions/revoke-all", { method: "POST" });
+  ws?.close(4001);
   showLogin();
 }));
 
@@ -87,7 +89,7 @@ $("#logout-all").addEventListener("click", run(async () => {
 
 let ws;
 function connectWs() {
-  const url = new URL("ws", location.href);
+  const url = new URL("ws?app=1", location.href);
   url.protocol = location.protocol === "https:" ? "wss:" : "ws:";
   ws = new WebSocket(url);
   ws.onopen = () => {
@@ -95,9 +97,12 @@ function connectWs() {
     checkVersion();
     ws.send(JSON.stringify({ type: "ping", t0: Date.now() }));
   };
-  ws.onclose = () => {
+  ws.onclose = (ev) => {
     $("#conn").classList.remove("ok");
-    setTimeout(connectWs, 2000);
+    ws = null;
+    // 4001/4003: abgemeldet bzw. Account gelöscht → nach dem nächsten Login neu verbinden.
+    if (ev.code === 4001 || ev.code === 4003) return showLogin();
+    setTimeout(() => { if (!ws) connectWs(); }, 2000);
   };
   ws.onmessage = (ev) => {
     const msg = JSON.parse(ev.data);
@@ -110,9 +115,8 @@ function connectWs() {
     } else if (msg.type === "pong") {
       clockOffset = msg.server - (msg.t0 + Date.now()) / 2;
     } else if (msg.type === "library" && !$("#app").hidden) {
-      loadTracks().catch(() => {});
-      clearTimeout(loadCleanup.timer);
-      loadCleanup.timer = setTimeout(() => loadCleanup().catch(() => {}), 500);
+      clearTimeout(loadTracks.timer);
+      loadTracks.timer = setTimeout(() => loadTracks().catch(() => {}), 150);
     } else if (msg.type === "playlists" && !$("#app").hidden) {
       loadPlaylists().catch(() => {});
     }
@@ -343,13 +347,7 @@ function renderTracks() {
 $("#search").addEventListener("input", renderTracks);
 $("#filter").addEventListener("change", renderTracks);
 
-/* ---------------- Speicher & Aufräumen ---------------- */
-
-const bytes = (n) => {
-  if (!n) return "0 MB";
-  if (n >= 1e9) return `${(n / 1e9).toFixed(1)} GB`;
-  return `${Math.max(0.1, n / 1e6).toFixed(n >= 1e8 ? 0 : 1)} MB`;
-};
+/* ---------------- Hilfen ---------------- */
 
 function ago(ts) {
   const d = Math.floor((Date.now() - ts) / 86400000);
@@ -359,82 +357,50 @@ function ago(ts) {
   return `${Math.round(d / 30)} Monaten`;
 }
 
-let cleanupData = null;
+/* ---------------- Mein Sender & Konto ---------------- */
 
-async function loadCleanup() {
-  cleanupData = await api("cleanup");
-  renderCleanup();
+let station = null;
+
+function renderStation() {
+  if (!station) return;
+  const key = $("#station-key");
+  key.value = station.key;
+  key.type = $("#station-show").dataset.shown ? "text" : "password";
+  $("#station-summary").textContent = station.listeners
+    ? `${station.listeners} Foundry-Client${station.listeners === 1 ? "" : "s"} hör${station.listeners === 1 ? "t" : "en"} zu`
+    : "niemand hört gerade zu";
 }
 
-function renderCleanup() {
-  const c = cleanupData;
-  if (!c) return;
-  const { stats, settings, candidates } = c;
-  $("#cleanup-summary").textContent = `${bytes(stats.total)} belegt`
-    + (stats.candidates ? ` · ${stats.candidates} ungenutzt (${bytes(stats.reclaimable)})` : "");
-  const form = $("#cleanup-settings");
-  if (!form.contains(document.activeElement)) {
-    form.days.value = settings.days;
-    form.mode.value = settings.mode;
-  }
-  const disk = stats.disk ? ` · Datenträger: ${bytes(stats.disk.free)} von ${bytes(stats.disk.size)} frei` : "";
-  const last = stats.lastRun && (stats.lastRun.archived || stats.lastRun.deleted)
-    ? ` · Zuletzt aufgeräumt: ${ago(stats.lastRun.at)}, ${bytes(stats.lastRun.freed)} frei geworden` : "";
-  $("#cleanup-stats").textContent =
-    `${stats.files} Audiodateien, ${bytes(stats.total)}${stats.archived ? ` · ${stats.archived} archiviert` : ""}${disk}${last}`;
-
-  const list = $("#cleanup-list");
-  if (settings.mode === "off") {
-    list.innerHTML = `<li class="empty">Aufräumen ist ausgeschaltet.</li>`;
-  } else if (!candidates.length) {
-    list.innerHTML = `<li class="empty">Nichts aufzuräumen – alle Importe wurden in den letzten ${settings.days} Tagen gespielt.</li>`;
-  } else {
-    list.replaceChildren(...candidates.map((t) => {
-      const li = document.createElement("li");
-      li.className = "track";
-      li.innerHTML = `
-        <div class="meta">
-          <div class="name">${esc(t.title)}</div>
-          <div class="info"><span>${esc(sourceLabel(t.source))}</span><span>${bytes(t.size)}</span>
-            <span>zuletzt gespielt vor ${esc(ago(t.lastUsed))}</span>
-            ${t.archivable ? "" : `<span class="muted" title="Diese Quelle kann den Track nicht neu laden">nur löschbar</span>`}</div>
-        </div>
-        <div class="actions">
-          <button class="small" data-keep title="Anpinnen: nie aufräumen">📌 Behalten</button>
-          <button class="small" data-archive ${t.archivable ? "" : "disabled"}>📦 Archivieren</button>
-          <button class="small danger" data-delete>🗑</button>
-        </div>`;
-      $("[data-keep]", li).onclick = run(() => api(`tracks/${t.id}`, { method: "PATCH", body: { pinned: true } }));
-      $("[data-archive]", li).onclick = run(() => cleanupRun("archive", [t.id]));
-      $("[data-delete]", li).onclick = run(() => cleanupRun("delete", [t.id]));
-      return li;
-    }));
-  }
-  const archivable = candidates.filter((t) => t.archivable);
-  $("#cleanup-archive").disabled = !archivable.length;
-  $("#cleanup-archive").textContent = `📦 Alle archivieren (${bytes(archivable.reduce((s, t) => s + t.size, 0))})`;
-  $("#cleanup-delete").disabled = !candidates.length;
-  $("#cleanup-delete").textContent = `🗑 Alle löschen (${bytes(stats.reclaimable)})`;
+async function loadStation() {
+  station = await api("station");
+  renderStation();
 }
 
-async function cleanupRun(action, ids) {
-  if (!ids && action === "delete" && !confirm(`Alle ${cleanupData.candidates.length} ungenutzten Importe endgültig löschen?`)) return;
-  const r = await api("cleanup/run", { method: "POST", body: { action, ids } });
-  toast(`${r.archived + r.deleted} Track(s) aufgeräumt, ${bytes(r.freed)} frei.`
-    + (r.skipped ? ` ${r.skipped} übersprungen (nicht wiederherstellbar).` : ""));
-  await loadCleanup();
-}
-
-$("#cleanup-settings").addEventListener("submit", run(async (e) => {
+$("#station-show").addEventListener("click", (e) => {
+  const b = e.currentTarget;
+  if (b.dataset.shown) delete b.dataset.shown; else b.dataset.shown = "1";
+  b.textContent = b.dataset.shown ? "Verbergen" : "Anzeigen";
+  renderStation();
+});
+$("#station-copy").addEventListener("click", run(async () => {
+  await navigator.clipboard.writeText(station?.key ?? "");
+  toast("Sender-Schlüssel kopiert.");
+}));
+$("#station-new").addEventListener("click", run(async () => {
+  if (!confirm("Neuen Sender-Schlüssel erzeugen? Foundry-Welten mit dem alten Schlüssel hören dann nichts mehr, bis du den neuen einträgst.")) return;
+  station = await api("station/regenerate", { method: "POST" });
+  renderStation();
+  toast("Neuer Schlüssel erzeugt – jetzt in Foundry eintragen.");
+}));
+$("#pw-form").addEventListener("submit", run(async (e) => {
   e.preventDefault();
   const f = e.target;
-  if (f.mode.value === "delete" && !confirm("Ungenutzte Importe dann automatisch endgültig löschen?")) return;
-  await api("cleanup/settings", { method: "PUT", body: { days: +f.days.value, mode: f.mode.value } });
-  toast("Gespeichert.");
-  await loadCleanup();
+  await api("account/password", { method: "POST", body: { current: f.current.value, password: f.password.value } });
+  f.reset();
+  toast("Passwort geändert. Andere Geräte wurden abgemeldet.");
 }));
-$("#cleanup-archive").addEventListener("click", run(() => cleanupRun("archive")));
-$("#cleanup-delete").addEventListener("click", run(() => cleanupRun("delete")));
+// Zuhörerzahl gelegentlich auffrischen, solange der Bereich offen ist.
+setInterval(() => { if ($("#station").open && !$("#app").hidden) loadStation().catch(() => {}); }, 15000);
 
 /* ---------------- Playlists ---------------- */
 
@@ -755,7 +721,7 @@ try {
 } catch {}
 $("#pv-vol").value = pv.audio.volume;
 
-const trackUrl = (t) => (t.file || t.status === "importing" ? `media/${t.id}` : t.url);
+const trackUrl = (t) => (t.file || t.status === "importing" ? `media/${t.mediaId}` : t.url);
 const canPreview = (t) => t.status !== "error" && t.status !== "archived" && !!trackUrl(t);
 
 function pvButton(key, title, url, { live = false, disabled = false, cls = "" } = {}) {
@@ -843,8 +809,13 @@ pv.audio.addEventListener("error", () => {
 async function start() {
   try {
     const session = await api("session");
+    // Der Admin verwaltet nur Accounts und hat kein eigenes Radio.
+    if (session.user?.role === "admin") { location.href = "admin"; return; }
     loadedVersion ??= session.version;
     $("#version").textContent = `v${loadedVersion}`;
+    $("#who").textContent = `👤 ${session.user.name}`;
+    station = session.station;
+    renderStation();
   } catch {
     showLogin();
     return;
@@ -856,7 +827,6 @@ async function start() {
     renderSources();
     await loadTracks();
     await loadPlaylists();
-    await loadCleanup();
     state = (await api("state")).channels;
     renderDecks();
   } catch (e) {

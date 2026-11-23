@@ -61,7 +61,9 @@ export default {
     const existing = ctx.findTrack((t) => t.data.origin === url && t.status !== "error");
     if (existing) return existing;
 
-    const track = ctx.createTrack({ title: "YouTube-Import …", kind, status: "importing", data: { origin: url } });
+    // Hat ein anderer Account dasselbe Video schon, wird die Datei mitbenutzt (kein zweiter Download).
+    const track = ctx.createTrack({ title: "YouTube-Import …", kind, status: "importing", data: { origin: url }, key: url });
+    if (track.linked || track.existing) return track;
 
     fetchInfo(url).then((info) => {
       if (info) ctx.updateTrack(track.id, { title: info.title, duration: info.duration });
