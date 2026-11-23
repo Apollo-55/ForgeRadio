@@ -1,0 +1,88 @@
+# Baut das ForgeRadio-Image, prüft es mit tools/smoke-test.sh und lädt es – wenn Tags angegeben
+# sind – für amd64 und arm64 nach ghcr.io/<owner>/forgeradio hoch.
+# Ohne Tags (Pull Requests) wird nur gebaut und geprüft, nichts veröffentlicht.
+name: ForgeRadio-Image bauen
+description: Baut das Docker-Image, macht einen Smoke-Test und lädt es optional mit den angegebenen Tags nach ghcr.io
+inputs:
+  tags:
+    description: Tags, durch Leerzeichen getrennt (z. B. "latest 0.7.0"). Leer = nicht hochladen.
+    required: false
+    default: ''
+  token:
+    description: GITHUB_TOKEN mit packages:write (nur zum Hochladen nötig)
+    required: false
+    default: ''
+runs:
+  using: composite
+  steps:
+    - name: Image-Name, Version und Tags
+      id: meta
+      shell: bash
+      env:
+        TAGS: ${{ inputs.tags }}
+      run: |
+        image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/forgeradio"
+        version="$(node -p "require('./server/package.json').version")"
+        test -n "$version"
+        {
+          echo "image=$image"
+          echo "version=$version"
+          echo "tags<<EOF"
+          for tag in $TAGS; do echo "$image:$tag"; done
+          echo "EOF"
+          echo "labels<<EOF"
+          echo "org.opencontainers.image.title=ForgeRadio"
+          echo "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+          echo "org.opencontainers.image.version=$version"
+          echo "org.opencontainers.image.revision=$GITHUB_SHA"
+          echo "EOF"
+        } >> "$GITHUB_OUTPUT"
+
+    - uses: docker/setup-qemu-action@v3
+      if: inputs.tags != ''
+    - uses: docker/setup-buildx-action@v3
+
+    - name: Bauen (amd64) für den Smoke-Test
+      uses: docker/build-push-action@v6
+      with:
+        context: .
+        platforms: linux/amd64
+        load: true
+        tags: forgeradio:smoke
+        labels: ${{ steps.meta.outputs.labels }}
+        cache-from: type=gha,scope=forgeradio
+        cache-to: type=gha,scope=forgeradio,mode=max
+
+    - name: Smoke-Test
+      shell: bash
+      run: tools/smoke-test.sh forgeradio:smoke
+
+    - name: Anmelden bei ghcr.io
+      if: inputs.tags != ''
+      uses: docker/login-action@v3
+      with:
+        registry: ghcr.io
+        username: ${{ github.actor }}
+        password: ${{ inputs.token }}
+
+    - name: Bauen und hochladen (amd64, arm64)
+      if: inputs.tags != ''
+      uses: docker/build-push-action@v6
+      with:
+        context: .
+        platforms: linux/amd64,linux/arm64
+        push: true
+        tags: ${{ steps.meta.outputs.tags }}
+        labels: ${{ steps.meta.outputs.labels }}
+        cache-from: type=gha,scope=forgeradio
+        cache-to: type=gha,scope=forgeradio,mode=max
+
+    - name: Zusammenfassung
+      if: inputs.tags != ''
+      shell: bash
+      env:
+        TAGS: ${{ inputs.tags }}
+        IMAGE: ${{ steps.meta.outputs.image }}
+        VERSION: ${{ steps.meta.outputs.version }}
+      run: |
+        echo "Image \`$IMAGE\` ($VERSION): $(printf '`%s` ' $TAGS)" >> "$GITHUB_STEP_SUMMARY"
