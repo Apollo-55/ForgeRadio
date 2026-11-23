@@ -4,6 +4,8 @@ Neue Einträge kommen unter „Unveröffentlicht“. Der Workflow „Version ver
 
 ## Unveröffentlicht
 
+## 0.7.0 (2026-11-23)
+
 - **Mehrere Accounts:** eigene Bibliothek, Playlists und Sender pro Account.
   - Verwaltung unter `/admin`: Der Admin (`ADMIN_USER` + `RADIO_PASSWORD`) legt Accounts an, setzt Passwörter, meldet Geräte ab, löscht Accounts und räumt Speicher auf. Er hat selbst kein Radio.
   - Anmeldung mit Benutzername und Passwort; Sitzungen gehören zu einem Account.
