@@ -7,10 +7,12 @@
 #   cp docker-compose.override.example.yml docker-compose.override.yml
 #
 # Prüfen, was am Ende gilt:  docker compose config
+#
+# Das Image wird fertig von GitHub geladen. Update:  docker compose pull && docker compose up -d
+# Andere Version (z. B. "dev" oder "0.7.0") oder selbst bauen: siehe docker-compose.override.example.yml
 services:
   foundry-radio:
-    build: .
-    image: foundry-radio:latest
+    image: ghcr.io/apollo-55/forgeradio:latest
     container_name: foundry-radio
     restart: unless-stopped
     volumes:

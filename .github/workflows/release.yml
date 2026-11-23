@@ -1,0 +1,75 @@
+# Knopf "Version veröffentlichen": Actions → Version veröffentlichen → Run workflow.
+# Erhöht die Versionsnummer überall (tools/release.mjs), schließt den Abschnitt "Unveröffentlicht" im
+# Changelog, baut und prüft das Image, schreibt dann den Commit mit Tag v<Version> nach main und lädt
+# das Image als "latest", "<Version>", "<Major>.<Minor>" und "dev" hoch. Dazu ein GitHub-Release mit den Notizen.
+# Schlägt ein Schritt vor dem Push fehl, wird nichts veröffentlicht.
+name: Version veröffentlichen
+
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: 'Art der Version: patch = Korrektur (0.6.1 → 0.6.2), minor = neue Funktion (→ 0.7.0), major = großer Sprung (→ 1.0.0)'
+        type: choice
+        options: [patch, minor, major]
+        default: patch
+
+permissions:
+  contents: write
+  packages: write
+
+concurrency:
+  group: forgeradio-image
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Nur von main
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::Veröffentlicht wird nur von main (gewählt: $GITHUB_REF_NAME)."
+          exit 1
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Versionsnummer erhöhen
+        id: bump
+        env:
+          BUMP: ${{ inputs.bump }}
+        run: |
+          node tools/release.mjs "$BUMP" --notes "$RUNNER_TEMP/notes.md"
+          echo "minor=$(node -p "require('./server/package.json').version.split('.').slice(0, 2).join('.')")" >> "$GITHUB_OUTPUT"
+      - run: node --test tools/*.test.mjs
+      # Bauen und Smoke-Test mit der neuen Version, noch ohne hochzuladen
+      - uses: ./.github/actions/forgeradio-image
+      - name: Commit und Tag nach main
+        env:
+          VERSION: ${{ steps.bump.outputs.version }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "Version $VERSION"
+          git tag "v$VERSION"
+          git push origin HEAD:main "v$VERSION"
+      - uses: ./.github/actions/forgeradio-image
+        with:
+          tags: latest ${{ steps.bump.outputs.version }} ${{ steps.bump.outputs.minor }} dev
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - name: GitHub-Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.bump.outputs.version }}
+        run: |
+          {
+            cat "$RUNNER_TEMP/notes.md"
+            echo
+            echo "**Docker:** \`ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/forgeradio:$VERSION\` (auch \`latest\`)"
+            echo
+            echo "Update: \`docker compose pull && docker compose up -d\`"
+          } > "$RUNNER_TEMP/release.md"
+          gh release create "v$VERSION" --title "Version $VERSION" --notes-file "$RUNNER_TEMP/release.md"
+          echo "Veröffentlicht: Version $VERSION (vorher ${{ steps.bump.outputs.previous }})" >> "$GITHUB_STEP_SUMMARY"

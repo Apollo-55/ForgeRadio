@@ -1,0 +1,31 @@
+# Jeder Pull Request: Syntax-Prüfung, Tests, Image bauen und Smoke-Test – nur mit Leserechten, ohne Secrets.
+# Veröffentlicht nichts; Images und Releases bauen nur die Workflows auf main.
+name: Tests
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Syntax aller JavaScript-Dateien
+        run: find server module tools -name node_modules -prune -o \( -name '*.js' -o -name '*.mjs' \) -print0 | xargs -0 -n1 node --check
+      - name: Tests (Release-Skript, gleiche Versionen überall)
+        run: node --test tools/*.test.mjs
+      - uses: ./.github/actions/forgeradio-image

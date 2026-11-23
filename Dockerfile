@@ -10,7 +10,14 @@ RUN apt-get update \
 COPY --from=deno /deno /usr/local/bin/deno
 
 # yt-dlp als Standalone-Binary (kann sich beim Start selbst aktualisieren, siehe YTDLP_AUTO_UPDATE)
-RUN curl -fsSL -o /usr/local/bin/yt-dlp https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp_linux \
+# TARGETARCH setzt docker buildx (amd64 oder arm64)
+ARG TARGETARCH
+RUN case "${TARGETARCH:-amd64}" in \
+      amd64) asset=yt-dlp_linux ;; \
+      arm64) asset=yt-dlp_linux_aarch64 ;; \
+      *) echo "Nicht unterstützte Architektur: $TARGETARCH" >&2; exit 1 ;; \
+    esac \
+ && curl -fsSL -o /usr/local/bin/yt-dlp "https://github.com/yt-dlp/yt-dlp/releases/latest/download/$asset" \
  && chmod 755 /usr/local/bin/yt-dlp \
  && chown node:node /usr/local/bin/yt-dlp
 
