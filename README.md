@@ -24,7 +24,15 @@ Trage in `docker-compose.override.yml` mindestens zwei Werte ein:
 * `PUBLIC_URL`: die öffentliche HTTPS-Adresse des Radios, z. B. `https://radio.example.com`
 
 ```bash
-docker compose up -d --build
+docker compose up -d
+```
+
+Das fertige Image (`ghcr.io/apollo-55/forgeradio`, für amd64 und arm64) lädt Docker automatisch von GitHub. Wer lieber selbst baut, findet die zwei Zeilen dafür in `docker-compose.override.example.yml`.
+
+**Update auf die neueste Version:**
+
+```bash
+git pull && docker compose pull && docker compose up -d
 ```
 
 > **`docker-compose.yml` bitte nicht bearbeiten.** Alle eigenen Einstellungen (Passwort, Adresse, Port, Netzwerk) gehören in `docker-compose.override.yml`. Docker Compose liest diese Datei automatisch mit ein, Git ignoriert sie, und `git pull` lässt sie in Ruhe. Was am Ende gilt, zeigt `docker compose config`. Nach Änderungen immer `docker compose up -d` ausführen: ein `restart` übernimmt keine neuen Werte.
@@ -207,8 +215,26 @@ YouTube-Importe belegen Platz, je nach Länge etwa 1 MB pro Minute. Aufräumen i
 * **„Der Admin hat kein eigenes Radio“:** Der Admin verwaltet nur. Lege unter `/admin` einen Account an und melde dich damit an.
 * **Account hat sein Passwort vergessen:** In `/admin` beim Account „🔑 Passwort“ ein neues setzen.
 * **Admin-Anmeldung schlägt trotz richtigem Passwort fehl:** Mit `docker compose exec foundry-radio printenv RADIO_PASSWORD RADIO_PASSWORD_HASH` prüfen, was der Container wirklich kennt. Ist der Hash gesetzt, gilt nur der Hash.
-* **Neue Funktion nach einem Update nicht zu sehen:** Oben links neben „ForgeRadio“ steht die laufende Version. Ist sie alt, wurde der Container nicht neu gebaut: `git pull && docker compose up -d --build`. Ist die Web-App beim Update offen, erscheint oben ein Hinweis „Neue Version … Jetzt neu laden“.
+* **Neue Funktion nach einem Update nicht zu sehen:** Oben links neben „ForgeRadio“ steht die laufende Version. Ist sie alt, läuft noch das alte Image: `docker compose pull && docker compose up -d` (wer selbst baut: `git pull && docker compose up -d --build`). Ist die Web-App beim Update offen, erscheint oben ein Hinweis „Neue Version … Jetzt neu laden“.
 * **Logs:** `docker compose logs -f foundry-radio`
+
+## Versionen und Releases
+
+Was sich geändert hat, steht in [CHANGELOG.md](CHANGELOG.md). Server und Foundry-Modul tragen immer dieselbe Versionsnummer.
+
+| Image-Tag | Inhalt |
+|---|---|
+| `latest` | letzte veröffentlichte Version (Standard in `docker-compose.yml`) |
+| `0.7.0`, `0.7` | eine bestimmte Version bzw. die neueste 0.7.x |
+| `dev` | neuester Stand von `main`, zum Ausprobieren |
+| `sha-<commit>` | genau ein Commit auf `main` |
+
+**Für Entwickler:**
+
+* Jede Änderung bekommt eine Zeile unter `## Unveröffentlicht` in `CHANGELOG.md`.
+* Jeder Pull Request wird automatisch geprüft: Syntax, Tests (`node --test tools/*.test.mjs`), Image bauen und Smoke-Test (`tools/smoke-test.sh`).
+* Jeder Push auf `main` lädt das Image als `dev` hoch.
+* **Version veröffentlichen:** auf GitHub unter **Actions → Version veröffentlichen → Run workflow** `patch`, `minor` oder `major` wählen. Der Workflow erhöht die Version in `server/package.json`, `server/package-lock.json` und `module/module.json`, macht aus „Unveröffentlicht“ den Abschnitt der neuen Version, prüft das Image, schreibt Commit und Tag `v<Version>` nach `main`, lädt das Image als `latest`, `<Version>`, `<Major.Minor>` und `dev` hoch und legt ein GitHub-Release mit den Changelog-Einträgen an.
 
 ## Aufbau
 
@@ -217,6 +243,8 @@ server/src/            Kern: Accounts, Bibliothek, Sender/Kanäle, Import-Pipeli
 server/src/sources/    Quell-Module (YouTube, Upload, Stream, Tabletop Audio)
 server/public/         Web-UI (Tabs werden aus den Quell-Modulen erzeugt) und Verwaltung (/admin)
 module/                Foundry-v13-Modul (wird vom Server als ZIP ausgeliefert)
+tools/                 Release-Skript, Tests, Smoke-Test für das Image
+.github/               Workflows: Tests (Pull Requests), dev-Image (main), Version veröffentlichen
 ```
 
 Die Architektur und die geplanten nächsten Schritte stehen in [PLAN.md](PLAN.md).

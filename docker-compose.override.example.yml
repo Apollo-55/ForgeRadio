@@ -23,6 +23,13 @@ services:
       # BACKUP_KEEP: "14"
       # YTDLP_COOKIES: "/data/cookies.txt"        # nur bei YouTube-Bot-Sperre (siehe README)
 
+    # Bestimmte Version statt „latest“ (z. B. zum Festhalten) oder „dev“ (neuester Stand von main):
+    # image: ghcr.io/apollo-55/forgeradio:0.7.0
+
+    # Selbst aus dem Quellcode bauen statt das fertige Image zu laden (dann: docker compose up -d --build):
+    # build: .
+    # image: foundry-radio:local
+
     # Anderer Port? „!override“ ersetzt den Port aus docker-compose.yml, statt ihn zu ergänzen:
     # ports: !override
     #   - "127.0.0.1:3001:3000"
