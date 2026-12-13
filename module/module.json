@@ -1,8 +1,9 @@
 {
   "id": "foundry-radio",
   "title": "ForgeRadio",
-  "description": "Spielt Musik und Ambience synchron bei allen Spielern ab, gesteuert über die externe ForgeRadio-Web-App. Ohne Playlists, ohne Music Player.",
+  "description": "Plays synchronized music and ambience for all players, controlled via the external ForgeRadio web app without using Foundry Playlists or the Music Player.",
   "version": "0.7.0",
+  "license": "MIT",
   "authors": [
     {
       "name": "Martin Lilienthal"

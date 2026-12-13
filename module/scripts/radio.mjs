@@ -203,7 +203,7 @@ class RadioClient {
     this.ws = ws;
 
     ws.addEventListener("open", () => {
-      log("verbunden mit", base);
+      log("connected to", base);
       if (this.warned && game.user.isGM) ui.notifications.info(t("Reconnected"));
       this.retry = 0;
       this.warned = false;
@@ -227,7 +227,7 @@ class RadioClient {
       if (ev.code === 4002 || ev.code === 4003 || ev.code === 4004) {
         this.ws = null;
         this.silence();
-        log("Sender abgelehnt:", ev.code, ev.reason);
+        log("station rejected:", ev.code, ev.reason);
         if (game.user.isGM) ui.notifications.error(t("BadStation"), { permanent: true });
         return;
       }
@@ -359,7 +359,7 @@ class ChannelPlayer {
         const st = this.client.state?.[this.id];
         if (st?.playId === cur.playId) audio.currentTime = this.expectedPosition(st, audio);
       }, { once: true });
-      audio.addEventListener("error", () => log(`Fehler beim Laden (${this.id}):`, ch.track.url, audio.error?.message));
+      audio.addEventListener("error", () => log(`failed to load (${this.id}):`, ch.track.url, audio.error?.message));
       audio.src = this.client.resolve(ch.track.url);
       if (ch.playing) this.start(cur, ch, fade);
       return;
@@ -396,7 +396,7 @@ class ChannelPlayer {
       () => this.fadeTo(cur, this.targetVolume(ch), fade),
       (err) => {
         if (err?.name === "NotAllowedError") this.client.needGesture();
-        else if (err?.name !== "AbortError") log(`Abspielen fehlgeschlagen (${this.id}):`, err);
+        else if (err?.name !== "AbortError") log(`playback failed (${this.id}):`, err);
       },
     );
   }

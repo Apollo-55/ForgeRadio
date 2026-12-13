@@ -61,7 +61,7 @@ export class Library {
     }
     for (const m of this.media.values()) {
       // Ein beim letzten Stopp unterbrochener Import ist kaputt.
-      if (m.status === "importing") { m.status = "error"; m.error = "Import unterbrochen"; }
+      if (m.status === "importing") { m.status = "error"; m.error = "Import interrupted"; }
       m.data ??= {};
     }
     if ((data.version ?? 1) < 3) this.#save(null);
@@ -142,7 +142,7 @@ export class Library {
         id: Library.newId(),
         source: data.source,              // ID des Quell-Moduls
         key,                              // Wiedererkennung derselben Quelle (Duplikate)
-        title: String(data.title || "Unbenannt").slice(0, 200), // Titel laut Quelle
+        title: String(data.title || "Untitled").slice(0, 200), // Titel laut Quelle
         file: data.file ?? null,          // Dateiname in /data/media (lokal)
         url: data.url ?? null,            // externe URL (ohne lokale Datei)
         live: !!data.live,                // nicht spulbar (Streams)
@@ -159,7 +159,7 @@ export class Library {
       ownerId,
       mediaId: media.id,
       // Verknüpft: Titel laut Quelle übernehmen – außer der Account hat ihn selbst vergeben (ownTitle).
-      title: linked && !data.ownTitle ? media.title : String(data.title || "Unbenannt").slice(0, 200),
+      title: linked && !data.ownTitle ? media.title : String(data.title || "Untitled").slice(0, 200),
       kind: data.kind === "ambience" ? "ambience" : "music",
       tags: data.tags ?? [],
       pinned: false,                      // vom Aufräumen ausgenommen

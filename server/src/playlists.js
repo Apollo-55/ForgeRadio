@@ -45,7 +45,7 @@ export class PlaylistStore {
     const p = {
       id: crypto.randomBytes(6).toString("base64url"),
       ownerId,
-      name: cleanName(name) || "Neue Playlist",
+      name: cleanName(name) || "New Playlist",
       kind: kind === "ambience" ? "ambience" : "music",
       trackIds: [],
       shuffle: false,
@@ -153,9 +153,9 @@ export class PlaylistPlayer {
   /** Playlist auf einem Kanal starten; startTrackId optional („ab hier spielen“). */
   start(channelId, playlistId, { startTrackId, fade } = {}) {
     const pl = this.store.get(playlistId);
-    if (!pl) throw Object.assign(new Error("Playlist nicht gefunden"), { status: 404 });
+    if (!pl) throw Object.assign(new Error("Playlist not found"), { status: 404 });
     const ids = pl.trackIds.filter((id) => this.isPlayable(this.library.get(id)));
-    if (!ids.length) throw Object.assign(new Error("Die Playlist enthält keine abspielbaren Tracks"), { status: 409 });
+    if (!ids.length) throw Object.assign(new Error("This playlist has no playable tracks"), { status: 409 });
 
     let order;
     if (pl.shuffle) {
@@ -173,7 +173,7 @@ export class PlaylistPlayer {
   /** Weiter (+1) oder zurück (-1). Zurück nach > 5 s Laufzeit startet den aktuellen Track neu. */
   step(channelId, dir = 1, { auto = false } = {}) {
     const q = this.queues[channelId];
-    if (!q) throw Object.assign(new Error("Auf diesem Kanal läuft keine Playlist"), { status: 409 });
+    if (!q) throw Object.assign(new Error("No playlist is playing on this channel"), { status: 409 });
     const ch = this.channels.get(channelId);
     if (dir < 0 && this.channels.position(ch) > 5) return this.#playIndex(channelId);
 

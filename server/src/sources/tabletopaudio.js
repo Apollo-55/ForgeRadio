@@ -9,12 +9,12 @@ let cachedAt = 0;
 async function catalog() {
   if (cache && Date.now() - cachedAt < TTL) return cache;
   const res = await fetch(CATALOG_URL, { headers: { "User-Agent": "foundry-radio" } });
-  if (!res.ok) throw new Error(`Tabletop Audio antwortet mit ${res.status}`);
+  if (!res.ok) throw new Error(`Tabletop Audio responded with ${res.status}`);
   const raw = await res.json();
   const list = Array.isArray(raw) ? raw : raw.tracks ?? [];
   cache = list
     .map((t) => ({
-      title: t.track_title ?? t.title ?? "Unbekannt",
+      title: t.track_title ?? t.title ?? "Unknown",
       type: t.track_type ?? t.type ?? "",
       genre: [].concat(t.track_genre ?? t.genre ?? []).join(", "),
       tags: [].concat(t.tags ?? []).map(String),
@@ -30,8 +30,8 @@ async function catalog() {
 export default {
   id: "tabletopaudio",
   label: "Tabletop Audio",
-  description: "Ambience und Musik von tabletopaudio.com durchsuchen.",
-  credit: 'Tracks von <a href="https://tabletopaudio.com" target="_blank" rel="noopener">tabletopaudio.com</a> (Tim Gerke). Wenn dir die Tracks gefallen, unterstütze ihn auf Patreon.',
+  description: "Browse ambience and music from tabletopaudio.com.",
+  credit: 'Tracks from <a href="https://tabletopaudio.com" target="_blank" rel="noopener">tabletopaudio.com</a> (Tim Gerke). If you enjoy the tracks, support him on Patreon.',
   order: 40,
   fields: [],
 
@@ -52,7 +52,7 @@ export default {
 
   async add({ input, kind }, ctx) {
     let url;
-    try { url = new URL(input.url); } catch { throw ctx.error(400, "Ungültige URL"); }
+    try { url = new URL(input.url); } catch { throw ctx.error(400, "Invalid URL"); }
     const existing = ctx.findTrack((t) => t.url === url.href);
     if (existing) return existing;
     const tags = String(input.tags ?? "").split(",").map((s) => s.trim()).filter(Boolean).slice(0, 20);

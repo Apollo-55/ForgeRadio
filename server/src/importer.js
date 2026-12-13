@@ -84,14 +84,14 @@ export function transcode({ id, mediaDir, input, errorHint }) {
       reject(new Error(msg));
     };
 
-    producer?.on("error", (e) => fail(`${input.command} nicht startbar: ${e.message}`));
-    ff.on("error", (e) => fail(`ffmpeg nicht startbar: ${e.message}`));
+    producer?.on("error", (e) => fail(`Cannot start ${input.command}: ${e.message}`));
+    ff.on("error", (e) => fail(`Cannot start ffmpeg: ${e.message}`));
 
     ff.on("close", (code) => {
       if (settled) return;
       if (code !== 0 || producerCode !== 0 || live.chunks.length === 0) {
         const hint = errorHint?.(stderr) || firstErrorLine(stderr);
-        return fail(hint || `Import fehlgeschlagen (Exit ${producerCode}/${code})`);
+        return fail(hint || `Import failed (exit ${producerCode}/${code})`);
       }
       out.end(() => {
         settled = true;

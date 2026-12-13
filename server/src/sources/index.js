@@ -53,7 +53,7 @@ export class SourceRegistry {
 
   get(id) {
     const s = this.sources.get(id);
-    if (!s) throw this.core.httpError(404, `Unbekannte Quelle: ${id}`);
+    if (!s) throw this.core.httpError(404, `Unknown source: ${id}`);
     return s;
   }
 
@@ -67,7 +67,7 @@ export class SourceRegistry {
         description: src.description ?? "",
         order: src.order ?? 100,
         fields: src.fields ?? [],
-        actions: src.actions ?? [{ id: "add", label: "Hinzufügen", primary: true }],
+        actions: src.actions ?? [{ id: "add", label: "Add", primary: true }],
         browsable: typeof src.browse === "function",
         restorable: typeof src.restore === "function",
         credit: src.credit ?? null,
@@ -82,7 +82,7 @@ export class SourceRegistry {
     const act = actions.find((a) => a.id === action) ?? actions[0];
     for (const f of src.fields ?? []) {
       if (f.required && f.type !== "file" && !String(input[f.name] ?? "").trim()) {
-        throw this.core.httpError(400, `${f.label ?? f.name} fehlt`);
+        throw this.core.httpError(400, `${f.label ?? f.name} is required`);
       }
     }
     const result = await src.add({ input, files: files ?? [], kind, action: act.id }, ctx);
@@ -94,7 +94,7 @@ export class SourceRegistry {
   async browse(id, query, ownerId) {
     const { src } = this.get(id);
     const ctx = this.#context(src, ownerId);
-    if (typeof src.browse !== "function") throw this.core.httpError(404, "Diese Quelle hat keinen Katalog");
+    if (typeof src.browse !== "function") throw this.core.httpError(404, "This source is not browsable");
     const items = await src.browse({ query: String(query ?? "") }, ctx);
     return (items ?? []).slice(0, 200);
   }
@@ -109,7 +109,7 @@ export class SourceRegistry {
     if (track.status !== "archived") return track;
     const s = this.sources.get(track.source);
     if (typeof s?.src.restore !== "function") {
-      throw this.core.httpError(409, `„${track.title}“ wurde aufgeräumt und kann nicht neu geladen werden`);
+      throw this.core.httpError(409, `"${track.title}" was archived and cannot be re-downloaded`);
     }
     s.src.restore(track, this.#context(s.src, track.ownerId));
     return this.core.library.get(track.id);

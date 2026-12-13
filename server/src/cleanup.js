@@ -58,10 +58,10 @@ export class Cleanup {
 
   /** Warum ist eine Audioquelle geschützt? (null = darf aufgeräumt werden) */
   protection(m, linked = this.library.tracksOfMedia(m.id), inPlaylist = this.#inPlaylists(), playing = this.playing()) {
-    if (PROTECTED_SOURCES.has(m.source)) return "eigener Upload";
-    if (linked.some((t) => t.pinned)) return "angepinnt";
-    if (linked.some((t) => inPlaylist.has(t.id))) return "in einer Playlist";
-    if (linked.some((t) => playing.has(t.id))) return "läuft gerade";
+    if (PROTECTED_SOURCES.has(m.source)) return "uploaded file";
+    if (linked.some((t) => t.pinned)) return "pinned";
+    if (linked.some((t) => inPlaylist.has(t.id))) return "in a playlist";
+    if (linked.some((t) => playing.has(t.id))) return "currently playing";
     return null;
   }
 

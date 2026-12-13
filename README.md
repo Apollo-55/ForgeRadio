@@ -1,63 +1,66 @@
 # 📻 ForgeRadio
 
-Eine Radio-Web-App für Foundry VTT v13. Du wählst die Musik in einer eigenen Oberfläche aus, und alle Spieler hören sie synchron in Foundry. Foundry-Playlists und der Music Player werden dabei nicht benutzt.
+A self-hosted radio web app for Foundry VTT v13. You pick the music in a dedicated web interface and all players hear it in sync inside Foundry — without using Foundry's built-in Playlists or Music Player.
 
-* **Mehrere Accounts:** Jeder hat eine eigene Bibliothek, eigene Playlists und einen eigenen **Sender**. Mehrere GMs können gleichzeitig zu verschiedenen Foundry-Welten oder -Installationen streamen. Gleiche Audiodateien werden nur einmal gespeichert.
-* Zwei Kanäle gleichzeitig: **Musik** und **Ambience**, mit Crossfade, Loop, Pause, Spulen und Lautstärke
-* Quellen: **YouTube-Import** (spielt schon während des Imports), **Datei-Upload**, **Stream-Links**, **Tabletop Audio**
-* Jeder Spieler regelt die Lautstärke wie gewohnt über die Foundry-Regler „Playlists“ (Musik) und „Ambient“ (Ambience)
-* Späteinsteiger und Reloads springen automatisch an die richtige Stelle
-* Das Foundry-Modul wird direkt aus dem Container installiert
-* **Quellen sind Module:** Eine neue Quelle ist eine einzelne Datei, siehe [SOURCES.md](SOURCES.md)
+* **Multi-account:** Every user has their own library, playlists, and **station**. Multiple GMs can stream to different Foundry worlds or installations at the same time. Identical audio files are stored only once.
+* Two simultaneous channels: **Music** and **Ambience**, with crossfade, loop, pause, seek, and volume control
+* Sources: **YouTube import** (plays while still importing), **file upload**, **stream links**, **Tabletop Audio**
+* Each player controls volume as usual via Foundry's core "Playlists" (Music) and "Ambient" (Ambience) sliders
+* Late joiners and page reloads automatically seek to the right position
+* The Foundry module is installed directly from the container
+* **Pluggable sources:** Each source is a single JavaScript file, see [SOURCES.md](SOURCES.md)
 
-## 1. Container starten
+> [!NOTE]
+> The web app UI and the Foundry module are in English (with a German translation included for the Foundry module); auxiliary developer docs ([CHANGELOG.md](CHANGELOG.md), [SOURCES.md](SOURCES.md), [PLAN.md](PLAN.md)) are in German.
 
-Klone das Repository auf den Server, auf dem Foundry läuft, und lege deine eigene Einstellungsdatei an:
+## 1. Start the container
+
+Clone the repository onto the server where Foundry runs and create your own override configuration:
 
 ```bash
 cp docker-compose.override.example.yml docker-compose.override.yml
 ```
 
-Trage in `docker-compose.override.yml` mindestens zwei Werte ein:
+Set at least two values in `docker-compose.override.yml`:
 
-* `RADIO_PASSWORD`: das Passwort des **Admins** (Benutzername `admin`, änderbar mit `ADMIN_USER`)
-* `PUBLIC_URL`: die öffentliche HTTPS-Adresse des Radios, z. B. `https://radio.example.com`
+* `RADIO_PASSWORD`: password for the **admin** account (username `admin`, configurable via `ADMIN_USER`)
+* `PUBLIC_URL`: public HTTPS URL of the radio server, e.g. `https://radio.example.com`
 
 ```bash
 docker compose up -d
 ```
 
-Das fertige Image (`ghcr.io/apollo-55/forgeradio`, für amd64 und arm64) lädt Docker automatisch von GitHub. Wer lieber selbst baut, findet die zwei Zeilen dafür in `docker-compose.override.example.yml`.
+Docker automatically pulls the prebuilt image (`ghcr.io/apollo-55/forgeradio`, for `amd64` and `arm64`) from GitHub. If you prefer building from source, uncomment the two build lines in `docker-compose.override.example.yml`.
 
-**Update auf die neueste Version:**
+**Updating to the latest version:**
 
 ```bash
 git pull && docker compose pull && docker compose up -d
 ```
 
-> **`docker-compose.yml` bitte nicht bearbeiten.** Alle eigenen Einstellungen (Passwort, Adresse, Port, Netzwerk) gehören in `docker-compose.override.yml`. Docker Compose liest diese Datei automatisch mit ein, Git ignoriert sie, und `git pull` lässt sie in Ruhe. Was am Ende gilt, zeigt `docker compose config`. Nach Änderungen immer `docker compose up -d` ausführen: ein `restart` übernimmt keine neuen Werte.
+> **Do not edit `docker-compose.yml`.** Put all custom settings (password, URL, port, network) into `docker-compose.override.yml`. Docker Compose merges it automatically, Git ignores it, and `git pull` leaves it untouched. You can inspect the effective config with `docker compose config`. Always run `docker compose up -d` after changes (`restart` does not pick up new environment variables).
 
-Die Bibliothek und alle Audiodateien liegen in `./data`.
+The library metadata and all audio files are stored in `./data`.
 
-### Accounts anlegen
+### Creating accounts
 
-Öffne `https://radio.example.com/admin` und melde dich als `admin` mit `RADIO_PASSWORD` an. Dort legst du die Accounts an (Name + Passwort), setzt Passwörter zurück, meldest Geräte ab oder löschst Accounts.
+Open `https://radio.example.com/admin` and sign in as `admin` with `RADIO_PASSWORD`. There you can create accounts (username + password), reset passwords, revoke sessions, or delete accounts.
 
-* Der Admin **verwaltet nur**: Er hat keine Bibliothek und keinen Sender. Am Anfang gibt es deshalb kein Radio, erst die Accounts bringen eins mit.
-* **Bibliotheken sind strikt getrennt.** Kein Account sieht die Tracks oder Playlists eines anderen.
-* **Gleiche Dateien liegen nur einmal auf dem Server.** Importieren zwei Accounts dasselbe YouTube-Video oder laden dieselbe Datei hoch, verweisen beide Bibliotheken auf dieselbe Audiodatei (der zweite Import ist sofort fertig). Gelöscht wird die Datei erst, wenn sie in keiner Bibliothek mehr vorkommt.
-* **Update von einer Version vor 0.7:** Die vorhandene Bibliothek gehört zunächst keinem Account. In `/admin` erscheint der Kasten „Bibliothek aus der Zeit vor den Accounts“, mit dem du sie einem Account zuweist. Alte Anmeldungen gelten nicht mehr. Und in jeder Foundry-Welt muss einmal der Sender-Schlüssel eingetragen werden (Abschnitt 3).
+* The admin **only manages accounts**: it has no library or station of its own. At first there is no radio until you create an account.
+* **Libraries are strictly isolated.** No account can see another account's tracks or playlists.
+* **Identical files are stored only once on disk.** If two accounts import the same YouTube video or upload the same file, both libraries link to the same audio file (the second import finishes immediately). The file is only deleted when no account references it anymore.
+* **Upgrading from a version before 0.7:** Existing library items initially belong to no account. In `/admin`, a "legacy library" section lets you assign them to an account. Existing login sessions are invalidated, and each Foundry world must configure its station key once (Section 3).
 
-## 2. HTTPS über deinen Reverse-Proxy
+## 2. HTTPS via reverse proxy
 
-Foundry läuft fast immer über HTTPS. Dann **muss** auch das Radio über HTTPS erreichbar sein, sonst blockiert der Browser die Wiedergabe. Am einfachsten ist eine eigene Subdomain. Wichtig ist, dass WebSockets durchgereicht werden.
+Foundry usually runs over HTTPS. In that case, ForgeRadio **must** also be served over HTTPS, otherwise browsers block playback (mixed content). The easiest setup is a dedicated subdomain. Make sure WebSockets are forwarded.
 
 **nginx**
 
 ```nginx
 server {
     server_name radio.example.com;
-    listen 443 ssl;           # Zertifikat wie bei deiner Foundry-Domain
+    listen 443 ssl;           # certificate matching your Foundry domain
     client_max_body_size 300m;
 
     location / {
@@ -68,7 +71,7 @@ server {
         proxy_set_header Host $host;
         proxy_set_header X-Forwarded-Proto $scheme;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_buffering off;  # wichtig für „spielen während Import“
+        proxy_buffering off;  # important for "play while importing"
         proxy_read_timeout 1d;
     }
 }
@@ -82,169 +85,173 @@ radio.example.com {
 }
 ```
 
-Läuft dein Proxy selbst in Docker (Traefik, Nginx Proxy Manager …), hänge den Container an dessen Netzwerk (siehe Kommentar in `docker-compose.override.yml`) und leite die Subdomain auf `foundry-radio:3000`.
+If your reverse proxy itself runs in Docker (Traefik, Nginx Proxy Manager, etc.), attach the container to its Docker network (see comment in `docker-compose.override.example.yml`) and proxy the subdomain to `foundry-radio:3000`.
 
-## 3. Modul in Foundry installieren
+## 3. Install the Foundry module
 
-In Foundry unter **Add-on Modules → Install Module** diese Manifest-URL eintragen:
+In Foundry under **Add-on Modules → Install Module**, enter this manifest URL:
 
 ```
 https://radio.example.com/module/module.json
 ```
 
-Danach das Modul in deiner Welt aktivieren. Die Server-Adresse steht schon im Manifest. In den Moduleinstellungen kannst du sie bei Bedarf überschreiben.
+Then enable the module in your world. The server URL is already embedded in the manifest, and you can override it in the module settings if needed.
 
-**Sender-Schlüssel eintragen:** Welche Welt welchen Sender hört, legt der Sender-Schlüssel fest. Melde dich in der Web-App mit deinem Account an, öffne unten **„Mein Sender & Konto“**, kopiere den Schlüssel und trage ihn in Foundry unter **Einstellungen → Moduleinstellungen → ForgeRadio → Sender-Schlüssel** ein. Ohne Schlüssel spielt in der Welt nichts, und der GM bekommt einen Hinweis.
+**Set the station key:** Which world listens to which station is determined by the station key. Sign in to the web app with your account, open **"My Station & Account"** at the bottom, copy the key, and paste it in Foundry under **Configure Settings → Module Settings → ForgeRadio → Station key**. Without a key, nothing plays in that world and the GM sees a notice.
 
-* Eine Foundry-Installation kann mehrere Welten haben, jede mit dem Schlüssel eines anderen Accounts.
-* Der Schlüssel erlaubt nur **Zuhören**, nicht Steuern. „Neu erzeugen“ macht den alten Schlüssel sofort ungültig, z. B. wenn er in falsche Hände geraten ist.
+* One Foundry server can host multiple worlds, each using a different account's station key.
+* The key only grants **listen** access, not control. Regenerating the key immediately invalidates the old one (e.g. if it leaked).
 
-Für dich als GM erscheint im Playlist-Tab ein Button **„Radio“** mit einem Verbindungspunkt (grün = verbunden), der die Web-App öffnet. Alternativ geht das mit **Alt+R**.
+For the GM, a **"Radio"** button with a connection indicator dot (green = connected) appears in the Playlists sidebar tab to open the web app. You can also press **Alt+R**.
 
-### Radio als Fenster in Foundry
+### Radio as a window inside Foundry
 
-Der Button **„Radio“** im Playlist-Tab und **Alt+R** öffnen die Web-App standardmäßig als **verschiebbares Fenster direkt in Foundry**, in kompakter Ansicht mit Decks, Playlists, Bibliothek und 🎧-Vorhören. Erneut klicken schließt es wieder. „Vollansicht ↗“ öffnet die komplette Web-App im Browser-Tab, z. B. zum Hinzufügen oder Aufräumen. In den Moduleinstellungen kannst du unter „Radio öffnen als“ auch wieder den Browser-Tab wählen.
+By default, clicking **"Radio"** or pressing **Alt+R** opens the web app as a **movable window directly inside Foundry** in a compact layout showing decks, playlists, library, and 🎧 local preview. Clicking again closes it. The header control opens the full web app in a browser tab (e.g. for adding or organizing tracks). In the module settings under **"Open radio as"**, you can switch back to opening in a browser tab.
 
-Damit das Einbetten erlaubt ist, muss das Radio deine Foundry-Adresse kennen:
+To allow iframe embedding, ForgeRadio needs to know your Foundry origin:
 
-* Laufen beide unter **derselben Domain** (z. B. `radio.manic-gaming.de` und `foundry.manic-gaming.de`), ist nichts zu tun: Erlaubt sind automatisch alle Subdomains der Domain aus `PUBLIC_URL`.
-* Sonst in `docker-compose.override.yml` `FOUNDRY_URL: "https://deine-foundry-adresse"` eintragen. Liegt Foundry auf einer ganz anderen Domain, kann der Browser das Login-Cookie im Fenster blockieren, wenn er Drittanbieter-Cookies sperrt. Dann bleibt der Browser-Tab.
+* If both share the **same root domain** (e.g. `radio.example.com` and `foundry.example.com`), nothing extra is needed: all subdomains of the domain in `PUBLIC_URL` are allowed automatically.
+* Otherwise set `FOUNDRY_URL: "https://your-foundry-domain"` in `docker-compose.override.yml`. Note that if Foundry runs on a completely different domain and the user's browser blocks third-party cookies, the login cookie inside the iframe may be blocked — use the browser tab mode in that case.
 
-## 4. Benutzung
+## 4. Usage
 
-Öffne `https://radio.example.com` und melde dich mit deinem Account (Name + Passwort) an. Alles, was du dort tust, läuft nur auf **deinem** Sender. Unter „Mein Sender & Konto“ siehst du, wie viele Foundry-Clients gerade zuhören, und änderst dein Passwort.
+Open `https://radio.example.com` and sign in with your account (username + password). Everything you do there affects only **your** station. Under **"My Station & Account"** you can see how many Foundry clients are currently listening and change your password.
 
-* **YouTube:** Link einfügen und „Importieren & sofort spielen“ klicken. Der Track ist nach 2–5 Sekunden bei den Spielern zu hören und liegt danach dauerhaft in der Bibliothek. Während des ersten Imports kann man noch nicht spulen.
-* **Upload:** Dateien hineinziehen, mehrere gleichzeitig gehen (mp3, ogg, opus, wav, flac, m4a).
-* **Stream-Link:** direkte Audio-URLs oder Webradio-Streams (Icecast/Shoutcast). Webseiten-Links funktionieren nicht.
-* **Tabletop Audio:** Katalog durchsuchen, dann ▶ für sofort spielen oder „+“ für die Bibliothek.
+* **YouTube:** Paste a link and click import & play. The track starts playing for all players within 2–5 seconds and stays in your library permanently. Seeking is disabled until the initial import completes.
+* **Upload:** Drag and drop audio files, including multiple files at once (`mp3`, `ogg`, `opus`, `wav`, `flac`, `m4a`).
+* **Stream link:** Direct audio URLs or web radio streams (Icecast/Shoutcast). HTML web pages do not work.
+* **Tabletop Audio:** Search the catalog, then click ▶ to play immediately or `+` to add to your library.
 
-### Vorhören
+### Local preview
 
-Mit 🎧 bei einem Track (in der Bibliothek, in Playlists und im Tabletop-Audio-Katalog) hörst du ihn **nur in deinem Browser** an. Die Spieler bekommen davon nichts mit, und die Kanäle Musik und Ambience laufen unverändert weiter. Unten erscheint eine Leiste mit Pause, Spulen und einer eigenen Lautstärke. Ein zweiter Klick auf 🎧, ✕ oder **Esc** beendet das Vorhören.
+Clicking 🎧 on any track (in the library, playlists, or Tabletop Audio catalog) plays it **only in your own browser**. Players hear nothing, and the Music and Ambience channels keep playing undisturbed. A bar at the bottom provides pause, seek, and an independent preview volume slider. Clicking 🎧 again, ✕, or pressing **Esc** stops the preview.
 
 ### Playlists
 
-* **Anlegen:** „+ Neue Playlist“ oder bei einem Track in der Bibliothek „+ Playlist“ → „Neue Playlist …“.
-* **Befüllen:** In der Bibliothek über „+ Playlist“. Ein ✓ zeigt, dass der Track schon drin ist.
-* **Sortieren:** Playlist aufklappen (▸), dann per Ziehen am ⋮⋮ oder mit ↑ ↓.
-* **Abspielen:** „▶ Musik“ oder „▶ Ambience“ startet die Playlist von vorn. ▶ bei einem einzelnen Eintrag startet ab dort.
-* **Steuern im Deck:** ⏮ ⏭ springen. ⏮ startet nach mehr als 5 Sekunden Laufzeit den aktuellen Titel neu. Das Deck zeigt auch, welcher Titel als Nächstes kommt.
-* **Optionen:** „Zufällige Reihenfolge“ und „Am Ende wiederholen“. Ohne Wiederholen hört die Musik nach dem letzten Titel auf.
-* Den **Wechsel zum nächsten Titel steuert der Server**, mit der eingestellten Fade-Zeit als Überblendung. Das funktioniert auch, wenn die Web-App geschlossen ist.
-* **Loop im Deck** hält die Playlist beim aktuellen Titel an, er wiederholt sich dann. Loop aus, und es geht weiter.
-* Spielst du einen einzelnen Track aus der Bibliothek, endet der Playlist-Modus auf diesem Kanal.
-* Du kannst eine laufende Playlist bearbeiten (sortieren, Tracks hinzufügen oder entfernen); das wirkt sofort.
-* **Live-Streams** haben kein Ende und können deshalb nicht in Playlists.
+* **Create:** Click **"+ New Playlist"** or **"+ Playlist" → "New playlist …"** on any track.
+* **Populate:** Use **"+ Playlist"** on tracks in the library (a ✓ indicates tracks already in that playlist).
+* **Reorder:** Expand a playlist (▸), then drag by the ⋮⋮ handle or use ↑ ↓.
+* **Play:** **"▶ Music"** or **"▶ Ambience"** starts the playlist from the beginning; ▶ on a single entry starts from that track.
+* **Deck controls:** ⏮ / ⏭ skip tracks (⏮ restarts the current track if more than 5 seconds have elapsed). The deck also shows the upcoming track.
+* **Options:** Shuffle and repeat at end. Without repeat, playback stops after the last track.
+* **Server-side transitions:** The server triggers the next track with the configured crossfade time, even when the web UI is closed.
+* **Loop in the deck** repeats the current track and pauses playlist progression until Loop is turned off.
+* Playing a single track directly from the library ends playlist mode on that channel.
+* You can edit a running playlist (reorder, add, or remove tracks) and changes take effect immediately.
+* **Live streams** have no end and cannot be added to playlists.
 
-Bei jedem Track wählst du „▶ Musik“ oder „▶ Ambience“. Läuft auf dem Kanal schon etwas, wird mit der eingestellten Fade-Zeit übergeblendet.
+Each track lets you choose **"▶ Music"** or **"▶ Ambience"**. If something is already playing on that channel, it crossfades using the configured fade duration.
 
-## Sicherheit
+## Security
 
-* **Anmeldung:** Nach dem Login gibt es ein Sitzungs-Cookie (HttpOnly, SameSite=Strict, 30 Tage gültig, verlängert sich bei Nutzung). Das Passwort selbst wird im Browser nicht gespeichert. „Überall abmelden“ beendet alle Sitzungen des eigenen Accounts.
-* **Accounts:** Passwörter der Accounts liegen nur als scrypt-Hash in `./data/users.json`. Jeder Zugriff auf Tracks, Playlists und Kanäle wird gegen den angemeldeten Account geprüft. Setzt der Admin ein neues Passwort, werden alle Geräte des Accounts abgemeldet.
-* **Passwort als Hash statt im Klartext:**
+* **Sessions:** Signing in issues a session cookie (`HttpOnly`, `SameSite=Strict`, valid for 30 days, sliding renewal on use). Passwords are never stored in the browser. Revoking all sessions signs out every device for that account.
+* **Accounts:** Account passwords are stored as `scrypt` hashes in `./data/users.json`. Every request to tracks, playlists, and channels verifies ownership against the authenticated account. When the admin resets a password, all active sessions for that account are revoked.
+* **Hashed admin password instead of plaintext:**
   ```bash
   docker compose run --rm foundry-radio node server/src/hash-password.js
   ```
-  Den ausgegebenen Wert als `RADIO_PASSWORD_HASH` in `docker-compose.override.yml` eintragen, `RADIO_PASSWORD` entfernen und mit `docker compose up -d` neu starten.
-* **Schutz gegen Passwort-Raten:** Nach 10 Fehlversuchen pro IP oder pro Benutzername ist der Login 15 Minuten gesperrt. Damit die echte IP ankommt, muss der Reverse-Proxy `X-Forwarded-For` setzen (nginx: `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;`).
-* **Weitere Maßnahmen:** CSRF-Schutz, Content-Security-Policy, Begrenzung der Anfragen pro Minute; der Container läuft ohne Root-Rechte.
-* **Öffentlich lesbar** sind nur der Wiedergabestatus eines Senders (WebSocket, nur mit dessen Sender-Schlüssel) und die Audiodateien unter nicht erratbaren Adressen. Das brauchen die Spieler-Clients.
+  Put the generated value into `RADIO_PASSWORD_HASH` in `docker-compose.override.yml`, remove `RADIO_PASSWORD`, and run `docker compose up -d`.
+* **Brute-force protection:** After 10 failed login attempts per IP or per username, login is locked for 15 minutes. Make sure your reverse proxy forwards `X-Forwarded-For` (nginx: `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;`).
+* **Additional hardening:** CSRF protection (`X-Requested-With` header), Content-Security-Policy, API rate limiting, and non-root execution inside the container.
+* **Publicly readable endpoints:** Only a station's playback state (WebSocket, requiring its station key) and audio files under unguessable IDs are readable without login, as required by Foundry player clients.
 
-## Speicher & Aufräumen
+## Storage & Cleanup
 
-YouTube-Importe belegen Platz, je nach Länge etwa 1 MB pro Minute. Aufräumen ist Sache des Admins: Unter **„Speicher & Aufräumen“** in `/admin` siehst du, wie viel belegt ist, und stellst für den ganzen Server ein, was mit lange nicht gespielten Importen passiert:
+YouTube imports take roughly 1 MB per minute of audio. Cleanup is managed by the admin under **"Storage & Cleanup"** in `/admin`, where you can view disk usage and choose what happens to unused imports:
 
-| Einstellung | Wirkung |
+| Mode | Effect |
 |---|---|
-| nur markieren (Standard) | Tracks, die länger als X Tage (Standard: 60) nicht gespielt wurden, bekommen in der Bibliothek ein ⏳. Aufräumen kannst du dann per Hand. |
-| archivieren | Die Audiodatei wird gelöscht, der Eintrag bleibt (📦). Beim nächsten Abspielen wird der Track automatisch neu geladen und läuft dabei sofort. |
-| ganz löschen | Datei und Eintrag werden entfernt. |
-| nichts tun | aus |
+| Mark only (default) | Tracks unplayed for longer than X days (default: 60) are marked with ⏳ in the library for manual cleanup. |
+| Archive | Deletes the audio file while keeping the library entry (📦). Playing the track again automatically re-downloads and streams it immediately. |
+| Delete completely | Removes both the file and the library entry. |
+| Do nothing | Disabled |
 
-* Der automatische Lauf erfolgt alle 6 Stunden.
-* **Nie betroffen** sind eigene Uploads und alles, was bei **irgendeinem** Account angepinnt (📌), in einer Playlist oder gerade auf Sendung ist. Als ungenutzt gilt eine Datei erst, wenn sie bei keinem Account mehr gespielt wurde.
-* Archivieren betrifft alle Accounts, die die Datei verknüpft haben; ihre Einträge bleiben. „Löschen“ entfernt die Einträge bei allen diesen Accounts. Die Liste zeigt, wem eine Datei gehört.
-* In der Web-App findet jeder Account mit dem Filter „⏳ Ungenutzt“, „📦 Aufgeräumt“ oder „📌 Angepinnt“ die betroffenen Tracks schnell und kann sie mit 📌 schützen.
-* Archivieren geht nur bei Quellen, die einen Track neu laden können (YouTube). Andere werden beim Archivieren übersprungen.
+* Automatic cleanup runs every 6 hours.
+* **Never affected:** Uploaded files and anything pinned (📌), used in a playlist, or currently on air for **any** account. A file only counts as unused when no account has played it within the threshold.
+* Archiving affects all accounts linked to that file while keeping their entries; deleting removes their entries as well. The list shows which accounts use a file.
+* In the web app, accounts can filter by **"⏳ Unused"**, **"📦 Archived"**, or **"📌 Pinned"** and protect tracks with 📌.
+* Archiving only works for sources that support re-importing (e.g. YouTube); other sources are skipped when archiving.
 
 ## Backups
 
-* Bibliothek (`library.json`), Playlists (`playlists.json`) und Accounts (`users.json`) werden täglich nach `./data/backups/` gesichert. Die letzten 14 Tage bleiben erhalten (`BACKUP_KEEP`).
-* Der Button **„Backup“** in der Web-App lädt die eigene Bibliothek samt Playlists als JSON herunter.
-* Die **Audiodateien** liegen in `./data/media`. Sichere den ganzen `./data`-Ordner mit deinem normalen Server-Backup, z. B.:
+* Library (`library.json`), playlists (`playlists.json`), and accounts (`users.json`) are backed up daily to `./data/backups/`. The last 14 days are kept (`BACKUP_KEEP`).
+* The **"Backup"** button in the web app downloads your account's library and playlists as JSON.
+* **Audio files** live in `./data/media`. Back up the entire `./data` directory with your regular server backup, e.g.:
   ```bash
   tar czf foundry-radio-$(date +%F).tar.gz data
   ```
 
-## YouTube: wichtige Hinweise
+## YouTube: important notes
 
-* Herunterladen widerspricht den YouTube-Nutzungsbedingungen. Für eine private Runde mit Freunden ist das praktisch unkritisch, für öffentliche Streams solltest du es nicht nutzen.
-* **Server in Rechenzentren** (Hetzner, Netcup, AWS …) werden von YouTube oft geblockt. Die Meldung in der Bibliothek lautet dann: *„YouTube blockiert diesen Server (Bot-Erkennung)“*. Abhilfe:
-  1. Exportiere mit einer Browser-Erweiterung wie „Get cookies.txt LOCALLY“ die YouTube-Cookies eines **Zweit-Google-Kontos**, nicht deines Hauptkontos.
-  2. Lege die Datei als `./data/cookies.txt` ab.
-  3. Aktiviere in `docker-compose.override.yml` die Zeile `YTDLP_COOKIES: "/data/cookies.txt"` und starte mit `docker compose up -d` neu.
-* yt-dlp aktualisiert sich bei jedem Containerstart selbst (`YTDLP_AUTO_UPDATE`). Wenn Importe plötzlich scheitern, hilft oft schon `docker compose restart`.
+* Downloading violates YouTube's Terms of Service. While typically unproblematic for private sessions with friends, do not use it for public streams or public instances.
+* **Datacenter IPs** (Hetzner, Netcup, AWS, etc.) are frequently blocked by YouTube's bot detection (`"YouTube blocked this server (bot detection)"`). Workaround:
+  1. Export cookies using a browser extension such as "Get cookies.txt LOCALLY" from a **secondary Google account**, never your main account.
+  2. Save the file as `./data/cookies.txt`.
+  3. Uncomment `YTDLP_COOKIES: "/data/cookies.txt"` in `docker-compose.override.yml` and run `docker compose up -d`.
+* `yt-dlp` updates itself on every container start (`YTDLP_AUTO_UPDATE`). If imports suddenly break, `docker compose restart` often fixes it.
 
-## Einstellungen (Umgebungsvariablen)
+## Configuration (environment variables)
 
-| Variable | Standard | Bedeutung |
+| Variable | Default | Description |
 |---|---|---|
-| `RADIO_PASSWORD` | – | Passwort des Admins (oder `RADIO_PASSWORD_HASH`) |
-| `RADIO_PASSWORD_HASH` | – | Admin-Passwort als scrypt-Hash (empfohlen) |
-| `ADMIN_USER` | `admin` | Benutzername des Admins (kann kein Account haben) |
-| `PUBLIC_URL` | Request-Adresse | Öffentliche Adresse (für das Modul-Manifest) |
-| `MAX_UPLOAD_MB` | `300` | Maximale Größe pro Datei |
-| `YTDLP_COOKIES` | – | Pfad zu cookies.txt bei YouTube-Bot-Sperre |
-| `YTDLP_AUTO_UPDATE` | `true` | yt-dlp beim Start aktualisieren |
-| `SOURCES_DIR` | `/data/sources` | Ordner für eigene Quell-Module |
-| `BACKUP_KEEP` | `14` | Anzahl täglicher Backups |
-| `PUID` / `PGID` | `1000` | Benutzer/Gruppe, als die der Server läuft und denen `./data` gehört |
-| `FOUNDRY_URL` | Subdomains von `PUBLIC_URL` | Adresse(n) von Foundry, die die Web-App als Fenster einbetten dürfen |
-| `TRUST_PROXY` | private Netze | Welchen Proxys `X-Forwarded-For` geglaubt wird |
+| `RADIO_PASSWORD` | – | Admin password (or use `RADIO_PASSWORD_HASH`) |
+| `RADIO_PASSWORD_HASH` | – | Admin password as an `scrypt` hash (recommended) |
+| `ADMIN_USER` | `admin` | Admin username (cannot have its own radio/library) |
+| `PUBLIC_URL` | Request URL | Public HTTPS URL (used in the module manifest and iframe CSP) |
+| `MAX_UPLOAD_MB` | `300` | Maximum upload size per file |
+| `YTDLP_COOKIES` | – | Path to `cookies.txt` for YouTube bot-detection workarounds |
+| `YTDLP_AUTO_UPDATE` | `true` | Update `yt-dlp` on container start |
+| `SOURCES_DIR` | `/data/sources` | Directory for custom source plugins |
+| `BACKUP_KEEP` | `14` | Number of daily JSON backups to retain |
+| `PUID` / `PGID` | `1000` | User/group ID the server runs as and owns `./data` |
+| `FOUNDRY_URL` | Subdomains of `PUBLIC_URL` | Foundry origin(s) allowed to embed the web app in an iframe |
+| `TRUST_PROXY` | Private networks | Proxies trusted for `X-Forwarded-For` |
 
-## Fehlersuche
+## Troubleshooting
 
-* **Spieler hören nichts:** Ist in den Moduleinstellungen der richtige **Sender-Schlüssel** eingetragen? Ein ungültiger oder neu erzeugter Schlüssel wird dem GM als Fehler gemeldet. Ist das Modul aktiv? Steht in der Browser-Konsole (F12) „ForgeRadio | verbunden mit …“? Ist der Playlist-Regler des Spielers über 0? Hat der Spieler einmal ins Fenster geklickt? Browser erlauben Ton erst nach einer Interaktion; das Modul meldet das mit einem Hinweis.
-* **Roter Punkt am Radio-Button:** Der Proxy reicht vermutlich keine WebSockets durch (`Upgrade`/`Connection`-Header).
-* **„Mixed Content“-Fehler:** Das Radio läuft über `http://`, Foundry über `https://`. Richte HTTPS ein (Abschnitt 2).
-* **Chrome zeigt „Nicht sicher“, obwohl das Zertifikat gültig ist:** In Chrome F12 drücken, dann den Tab „Security“ öffnen; dort steht der genaue Grund, Mixed-Content-Meldungen erscheinen in der „Console“. Ab v0.5.3 lässt die Web-App über HTTPS nur noch HTTPS-Inhalte zu. Dafür muss der Reverse-Proxy `X-Forwarded-Proto` senden (nginx: `proxy_set_header X-Forwarded-Proto $scheme;`; Caddy, Traefik und Nginx Proxy Manager tun das automatisch).
-* **`EACCES: permission denied` für `/data`:** Ab v0.4.1 korrigiert der Container die Rechte an `./data` beim Start selbst. Soll `./data` deinem Server-Benutzer gehören statt UID 1000, setze in `docker-compose.override.yml` `PUID`/`PGID` auf die Werte von `id -u` und `id -g`.
-* **`git pull` meldet, dass lokale Änderungen an `docker-compose.yml` überschrieben würden:** Übertrage deine Werte nach `docker-compose.override.yml` (siehe Abschnitt 1) und setze die Datei dann mit `git checkout -- docker-compose.yml` zurück.
-* **„Der Admin hat kein eigenes Radio“:** Der Admin verwaltet nur. Lege unter `/admin` einen Account an und melde dich damit an.
-* **Account hat sein Passwort vergessen:** In `/admin` beim Account „🔑 Passwort“ ein neues setzen.
-* **Admin-Anmeldung schlägt trotz richtigem Passwort fehl:** Mit `docker compose exec foundry-radio printenv RADIO_PASSWORD RADIO_PASSWORD_HASH` prüfen, was der Container wirklich kennt. Ist der Hash gesetzt, gilt nur der Hash.
-* **Neue Funktion nach einem Update nicht zu sehen:** Oben links neben „ForgeRadio“ steht die laufende Version. Ist sie alt, läuft noch das alte Image: `docker compose pull && docker compose up -d` (wer selbst baut: `git pull && docker compose up -d --build`). Ist die Web-App beim Update offen, erscheint oben ein Hinweis „Neue Version … Jetzt neu laden“.
+* **Players hear nothing:** Check that the correct **Station key** is set in Foundry's module settings (an invalid or regenerated key shows an error to the GM). Make sure the module is enabled, check the browser console (F12) for `ForgeRadio | connected to …`, verify the player's Playlist volume slider is above 0, and make sure the player has clicked once inside the Foundry window (browsers block autoplay until a user gesture; the module displays a prompt for this).
+* **Red dot on the Radio button:** Your reverse proxy is likely not forwarding WebSockets (`Upgrade`/`Connection` headers).
+* **Mixed Content error:** ForgeRadio is served over `http://` while Foundry uses `https://`. Set up HTTPS (Section 2).
+* **Chrome shows "Not secure" despite a valid certificate:** Press F12 in Chrome and check the **Security** and **Console** tabs for mixed content warnings. Over HTTPS, ForgeRadio enforces HTTPS-only content and upgrades insecure requests based on `X-Forwarded-Proto` (nginx: `proxy_set_header X-Forwarded-Proto $scheme;`; Caddy, Traefik, and Nginx Proxy Manager send this automatically).
+* **`EACCES: permission denied` on `/data`:** The container entrypoint adjusts `./data` ownership on startup. If `./data` should belong to a different host user than UID 1000, set `PUID`/`PGID` in `docker-compose.override.yml` to match `id -u` and `id -g`.
+* **`git pull` complains about local edits to `docker-compose.yml`:** Move your custom settings to `docker-compose.override.yml` (Section 1) and reset the tracked file with `git checkout -- docker-compose.yml`.
+* **"The admin account has no radio":** The admin account only manages users. Create a regular account in `/admin` and sign in with that.
+* **Forgot account password:** In `/admin`, click **"🔑 Password"** next to the account to set a new one.
+* **Admin login fails despite correct password:** Run `docker compose exec foundry-radio printenv RADIO_PASSWORD RADIO_PASSWORD_HASH` to inspect the active environment variables. If `RADIO_PASSWORD_HASH` is set, `RADIO_PASSWORD` is ignored.
+* **New features missing after update:** Check the version next to "ForgeRadio" in the top-left corner. Pull the latest image with `docker compose pull && docker compose up -d` (or `git pull && docker compose up -d --build` when building locally). If the web app is open during an update, a reload banner appears at the top.
 * **Logs:** `docker compose logs -f foundry-radio`
 
-## Versionen und Releases
+## Versions and releases
 
-Was sich geändert hat, steht in [CHANGELOG.md](CHANGELOG.md). Server und Foundry-Modul tragen immer dieselbe Versionsnummer.
+See [CHANGELOG.md](CHANGELOG.md) for release notes. Server and Foundry module always share the same version number.
 
-| Image-Tag | Inhalt |
+| Image tag | Contents |
 |---|---|
-| `latest` | letzte veröffentlichte Version (Standard in `docker-compose.yml`) |
-| `0.7.0`, `0.7` | eine bestimmte Version bzw. die neueste 0.7.x |
-| `dev` | neuester Stand von `main`, zum Ausprobieren |
-| `sha-<commit>` | genau ein Commit auf `main` |
+| `latest` | Latest released version (default in `docker-compose.yml`) |
+| `0.7.0`, `0.7` | Specific version or latest `0.7.x` patch |
+| `dev` | Latest commit on `main` |
+| `sha-<commit>` | Specific commit on `main` |
 
-**Für Entwickler:**
+**For developers:**
 
-* Jede Änderung bekommt eine Zeile unter `## Unveröffentlicht` in `CHANGELOG.md`.
-* Jeder Pull Request wird automatisch geprüft: Syntax, Tests (`node --test tools/*.test.mjs`), Image bauen und Smoke-Test (`tools/smoke-test.sh`).
-* Jeder Push auf `main` lädt das Image als `dev` hoch.
-* **Version veröffentlichen:** auf GitHub unter **Actions → Version veröffentlichen → Run workflow** `patch`, `minor` oder `major` wählen. Der Workflow erhöht die Version in `server/package.json`, `server/package-lock.json` und `module/module.json`, macht aus „Unveröffentlicht“ den Abschnitt der neuen Version, prüft das Image, schreibt Commit und Tag `v<Version>` nach `main`, lädt das Image als `latest`, `<Version>`, `<Major.Minor>` und `dev` hoch und legt ein GitHub-Release mit den Changelog-Einträgen an.
+* Add a line under `## Unveröffentlicht` in `CHANGELOG.md` for each change.
+* Every pull request automatically runs syntax checks, tests (`node --test tools/*.test.mjs`), Docker build, and the smoke test (`tools/smoke-test.sh`).
+* Every push to `main` publishes the `dev` image.
+* **Publishing a release:** In GitHub under **Actions → Version veröffentlichen → Run workflow**, choose `patch`, `minor`, or `major`. The workflow bumps the version in `server/package.json`, `server/package-lock.json`, and `module/module.json`, moves `Unveröffentlicht` to the new version section, tests the image, commits and tags `v<version>` on `main`, pushes the `latest`, `<version>`, `<major>.<minor>`, and `dev` tags, and creates a GitHub Release.
 
-## Aufbau
+## Project layout
 
 ```
-server/src/            Kern: Accounts, Bibliothek, Sender/Kanäle, Import-Pipeline, Anmeldung, Backups
-server/src/sources/    Quell-Module (YouTube, Upload, Stream, Tabletop Audio)
-server/public/         Web-UI (Tabs werden aus den Quell-Modulen erzeugt) und Verwaltung (/admin)
-module/                Foundry-v13-Modul (wird vom Server als ZIP ausgeliefert)
-tools/                 Release-Skript, Tests, Smoke-Test für das Image
-.github/               Workflows: Tests (Pull Requests), dev-Image (main), Version veröffentlichen
+server/src/            Core: accounts, library, stations/channels, import pipeline, auth, backups
+server/src/sources/    Source plugins (YouTube, Upload, Stream, Tabletop Audio)
+server/public/         Web UI (tabs generated from source plugins) and admin UI (/admin)
+module/                Foundry VTT v13 module (packaged and served as ZIP by the server)
+tools/                 Release script, unit tests, container smoke test
+.github/               Workflows: PR checks, dev image (main), release workflow
 ```
 
-Die Architektur und die geplanten nächsten Schritte stehen in [PLAN.md](PLAN.md).
+Architecture notes and future ideas are documented in [PLAN.md](PLAN.md).
+
+## License
+
+This project is licensed under the [MIT License](LICENSE). Provided as a self-hosted hobby project without warranty.

@@ -32,7 +32,7 @@ export class Channels {
 
   get(id) {
     const ch = this.state[id];
-    if (!ch) throw Object.assign(new Error(`Unbekannter Kanal: ${id}`), { status: 404 });
+    if (!ch) throw Object.assign(new Error(`Unknown channel: ${id}`), { status: 404 });
     return ch;
   }
 
