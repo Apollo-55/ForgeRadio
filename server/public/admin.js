@@ -11,8 +11,8 @@ async function api(path, { method = "GET", body } = {}) {
     body: body ? JSON.stringify(body) : undefined,
   });
   const data = await res.json().catch(() => ({}));
-  if (res.status === 401 && path !== "login") { showLogin(); throw new Error("Bitte erneut anmelden"); }
-  if (!res.ok) throw new Error(data.error || `Fehler ${res.status}`);
+  if (res.status === 401 && path !== "login") { showLogin(); throw new Error("Please sign in again"); }
+  if (!res.ok) throw new Error(data.error || `Error ${res.status}`);
   return data;
 }
 
@@ -39,13 +39,13 @@ const bytes = (n) => {
 
 function ago(ts) {
   const d = Math.floor((Date.now() - ts) / 86400000);
-  if (d < 1) return "heute";
-  if (d === 1) return "gestern";
-  if (d < 60) return `${d} Tagen`;
-  return `${Math.round(d / 30)} Monaten`;
+  if (d < 1) return "today";
+  if (d === 1) return "yesterday";
+  if (d < 60) return `${d} days ago`;
+  return `${Math.round(d / 30)} months ago`;
 }
 
-const date = (ts) => new Date(ts).toLocaleDateString("de-DE");
+const date = (ts) => new Date(ts).toLocaleDateString("en-US");
 
 /* ---------------- Login ---------------- */
 
@@ -76,7 +76,7 @@ $("#logout").addEventListener("click", run(async () => {
   showLogin();
 }));
 $("#logout-all").addEventListener("click", run(async () => {
-  if (!confirm("Den Admin auf allen Geräten (auch diesem) abmelden?")) return;
+  if (!confirm("Sign out the admin on all devices (including this one)?")) return;
   await api("sessions/revoke-all", { method: "POST" });
   ws?.close(4001);
   showLogin();
@@ -117,7 +117,7 @@ async function loadUsers() {
 function renderUsers() {
   const list = $("#users");
   if (!data.users.length) {
-    list.innerHTML = `<li class="empty">Noch keine Accounts – lege oben den ersten an.</li>`;
+    list.innerHTML = `<li class="empty">No accounts yet – create the first one above.</li>`;
   } else {
     list.replaceChildren(...data.users.map((u) => {
       const li = document.createElement("li");
@@ -126,44 +126,44 @@ function renderUsers() {
         <div class="meta">
           <div class="name">👤 ${esc(u.name)}</div>
           <div class="info">
-            <span>seit ${esc(date(u.createdAt))}</span>
-            <span>${u.tracks} Track${u.tracks === 1 ? "" : "s"} · ${bytes(u.bytes)}</span>
-            <span>${u.playlists} Playlist${u.playlists === 1 ? "" : "s"}</span>
-            <span title="Angemeldete Geräte">${u.sessions} Sitzung${u.sessions === 1 ? "" : "en"}</span>
-            ${u.listeners ? `<span class="badge ambience" title="Verbundene Foundry-Clients">📡 ${u.listeners} hör${u.listeners === 1 ? "t" : "en"} zu</span>` : ""}
-            ${u.onAir ? `<span class="badge music">♪ auf Sendung</span>` : ""}
+            <span>since ${esc(date(u.createdAt))}</span>
+            <span>${u.tracks} track${u.tracks === 1 ? "" : "s"} · ${bytes(u.bytes)}</span>
+            <span>${u.playlists} playlist${u.playlists === 1 ? "" : "s"}</span>
+            <span title="Active sessions">${u.sessions} session${u.sessions === 1 ? "" : "s"}</span>
+            ${u.listeners ? `<span class="badge ambience" title="Connected Foundry clients">📡 ${u.listeners} listening</span>` : ""}
+            ${u.onAir ? `<span class="badge music">♪ on air</span>` : ""}
           </div>
         </div>
         <div class="actions">
-          <button class="small" data-rename title="Umbenennen">✎ Name</button>
-          <button class="small" data-pw title="Neues Passwort setzen (meldet alle Geräte ab)">🔑 Passwort</button>
-          <button class="small" data-revoke title="Alle Geräte dieses Accounts abmelden" ${u.sessions ? "" : "disabled"}>Abmelden</button>
-          <button class="small danger" data-del title="Account mit Bibliothek und Playlists löschen">🗑</button>
+          <button class="small" data-rename title="Rename">✎ Name</button>
+          <button class="small" data-pw title="Set new password (signs out all devices)">🔑 Password</button>
+          <button class="small" data-revoke title="Sign out all devices of this account" ${u.sessions ? "" : "disabled"}>Sign out</button>
+          <button class="small danger" data-del title="Delete account with library and playlists">🗑</button>
         </div>`;
       $("[data-rename]", li).onclick = run(async () => {
-        const name = prompt("Neuer Name", u.name);
+        const name = prompt("New name", u.name);
         if (!name || name === u.name) return;
         await api(`admin/users/${u.id}`, { method: "PATCH", body: { name } });
-        toast("Umbenannt. Der Account meldet sich ab jetzt mit dem neuen Namen an.");
+        toast("Renamed. This account now signs in with the new name.");
         await loadUsers();
       });
       $("[data-pw]", li).onclick = run(async () => {
-        const password = prompt(`Neues Passwort für „${u.name}“ (min. 8 Zeichen)`);
+        const password = prompt(`New password for "${u.name}" (min. 8 characters)`);
         if (!password) return;
         await api(`admin/users/${u.id}`, { method: "PATCH", body: { password } });
-        toast("Passwort gesetzt, alle Geräte des Accounts wurden abgemeldet.");
+        toast("Password updated; all devices for this account were signed out.");
         await loadUsers();
       });
       $("[data-revoke]", li).onclick = run(async () => {
         await api(`admin/users/${u.id}/revoke-sessions`, { method: "POST" });
-        toast(`„${u.name}“ wurde überall abgemeldet.`);
+        toast(`"${u.name}" signed out everywhere.`);
         await loadUsers();
       });
       $("[data-del]", li).onclick = run(async () => {
-        if (!confirm(`Account „${u.name}“ mit ${u.tracks} Track(s) und ${u.playlists} Playlist(s) endgültig löschen?\n\nAudiodateien, die auch andere Accounts nutzen, bleiben erhalten.`)) return;
-        if (prompt(`Zur Bestätigung den Namen eingeben: ${u.name}`) !== u.name) return toast("Abgebrochen.");
+        if (!confirm(`Permanently delete account "${u.name}" with ${u.tracks} track(s) and ${u.playlists} playlist(s)?\n\nAudio files still used by other accounts will be kept.`)) return;
+        if (prompt(`Type the name to confirm: ${u.name}`) !== u.name) return toast("Cancelled.");
         await api(`admin/users/${u.id}`, { method: "DELETE" });
-        toast(`„${u.name}“ gelöscht.`);
+        toast(`"${u.name}" deleted.`);
         await loadUsers();
       });
       return li;
@@ -172,10 +172,10 @@ function renderUsers() {
 
   const { tracks, playlists } = data.legacy;
   $("#legacy").hidden = !tracks && !playlists;
-  $("#legacy-text").textContent = `Es gibt noch ${tracks} Track(s) und ${playlists} Playlist(s) ohne Account – aus der Zeit, als ForgeRadio nur ein Passwort hatte. `
-    + "Weise sie einem Account zu, dann erscheinen sie in dessen Bibliothek. Bis dahin kann niemand sie abspielen.";
+  $("#legacy-text").textContent = `There are ${tracks} track(s) and ${playlists} playlist(s) without an account — from before multi-account support. `
+    + "Assign them to an account to make them appear in its library. Until then, nobody can play them.";
   const sel = $("#legacy-form").userId;
-  sel.replaceChildren(new Option("Account wählen …", ""), ...data.users.map((u) => new Option(u.name, u.id)));
+  sel.replaceChildren(new Option("Select account …", ""), ...data.users.map((u) => new Option(u.name, u.id)));
 }
 
 $("#new-user").addEventListener("submit", run(async (e) => {
@@ -183,7 +183,7 @@ $("#new-user").addEventListener("submit", run(async (e) => {
   const f = e.target;
   const u = await api("admin/users", { method: "POST", body: { name: f.elements.name.value.trim(), password: f.elements.password.value } });
   f.reset();
-  toast(`Account „${u.name}“ angelegt.`);
+  toast(`Account "${u.name}" created.`);
   await loadUsers();
 }));
 
@@ -191,9 +191,9 @@ $("#legacy-form").addEventListener("submit", run(async (e) => {
   e.preventDefault();
   const userId = e.target.userId.value;
   const name = data.users.find((u) => u.id === userId)?.name;
-  if (!userId || !confirm(`Alle Tracks und Playlists ohne Account an „${name}“ geben?`)) return;
+  if (!userId || !confirm(`Assign all unassigned tracks and playlists to "${name}"?`)) return;
   const r = await api("admin/legacy/assign", { method: "POST", body: { userId } });
-  toast(`${r.tracks} Track(s) und ${r.playlists} Playlist(s) an „${name}“ übergeben.`);
+  toast(`${r.tracks} track(s) and ${r.playlists} playlist(s) assigned to "${name}".`);
   await loadUsers();
 }));
 
@@ -206,30 +206,30 @@ async function loadCleanup() {
   renderCleanup();
 }
 
-const SOURCE_LABEL = { youtube: "YouTube", upload: "Datei-Upload", stream: "Stream-Link", tabletopaudio: "Tabletop Audio" };
+const SOURCE_LABEL = { youtube: "YouTube", upload: "File Upload", stream: "Stream Link", tabletopaudio: "Tabletop Audio" };
 
 function renderCleanup() {
   const c = cleanupData;
   if (!c) return;
   const { stats, settings, candidates } = c;
-  $("#cleanup-summary").textContent = `${bytes(stats.total)} belegt`
-    + (stats.candidates ? ` · ${stats.candidates} ungenutzt (${bytes(stats.reclaimable)})` : "");
+  $("#cleanup-summary").textContent = `${bytes(stats.total)} used`
+    + (stats.candidates ? ` · ${stats.candidates} unused (${bytes(stats.reclaimable)})` : "");
   const form = $("#cleanup-settings");
   if (!form.contains(document.activeElement)) {
     form.days.value = settings.days;
     form.mode.value = settings.mode;
   }
-  const disk = stats.disk ? ` · Datenträger: ${bytes(stats.disk.free)} von ${bytes(stats.disk.size)} frei` : "";
+  const disk = stats.disk ? ` · Disk: ${bytes(stats.disk.free)} of ${bytes(stats.disk.size)} free` : "";
   const last = stats.lastRun && (stats.lastRun.archived || stats.lastRun.deleted)
-    ? ` · Zuletzt aufgeräumt: ${ago(stats.lastRun.at)}, ${bytes(stats.lastRun.freed)} frei geworden` : "";
+    ? ` · Last cleanup: ${ago(stats.lastRun.at)}, ${bytes(stats.lastRun.freed)} freed` : "";
   $("#cleanup-stats").textContent =
-    `${stats.files} Audiodateien, ${bytes(stats.total)}${stats.archived ? ` · ${stats.archived} archiviert` : ""}${disk}${last}`;
+    `${stats.files} audio files, ${bytes(stats.total)}${stats.archived ? ` · ${stats.archived} archived` : ""}${disk}${last}`;
 
   const list = $("#cleanup-list");
   if (settings.mode === "off") {
-    list.innerHTML = `<li class="empty">Aufräumen ist ausgeschaltet.</li>`;
+    list.innerHTML = `<li class="empty">Cleanup is turned off.</li>`;
   } else if (!candidates.length) {
-    list.innerHTML = `<li class="empty">Nichts aufzuräumen – alle Importe wurden in den letzten ${settings.days} Tagen gespielt.</li>`;
+    list.innerHTML = `<li class="empty">Nothing to clean up – all imports were played within the last ${settings.days} days.</li>`;
   } else {
     list.replaceChildren(...candidates.map((t) => {
       const li = document.createElement("li");
@@ -238,12 +238,12 @@ function renderCleanup() {
         <div class="meta">
           <div class="name">${esc(t.title)}</div>
           <div class="info"><span>${esc(SOURCE_LABEL[t.source] ?? t.source)}</span><span>${bytes(t.size)}</span>
-            <span>zuletzt gespielt vor ${esc(ago(t.lastUsed))}</span>
-            <span title="In diesen Bibliotheken">👤 ${esc(t.owners.join(", "))}</span>
-            ${t.archivable ? "" : `<span class="muted" title="Diese Quelle kann den Track nicht neu laden">nur löschbar</span>`}</div>
+            <span>last played ${esc(ago(t.lastUsed))}</span>
+            <span title="In these libraries">👤 ${esc(t.owners.join(", "))}</span>
+            ${t.archivable ? "" : `<span class="muted" title="This source cannot re-download the track">delete only</span>`}</div>
         </div>
         <div class="actions">
-          <button class="small" data-archive ${t.archivable ? "" : "disabled"}>📦 Archivieren</button>
+          <button class="small" data-archive ${t.archivable ? "" : "disabled"}>📦 Archive</button>
           <button class="small danger" data-delete>🗑</button>
         </div>`;
       $("[data-archive]", li).onclick = run(() => cleanupRun("archive", [t.id]));
@@ -253,27 +253,27 @@ function renderCleanup() {
   }
   const archivable = candidates.filter((t) => t.archivable);
   $("#cleanup-archive").disabled = !archivable.length;
-  $("#cleanup-archive").textContent = `📦 Alle archivieren (${bytes(archivable.reduce((s, t) => s + t.size, 0))})`;
+  $("#cleanup-archive").textContent = `📦 Archive all (${bytes(archivable.reduce((s, t) => s + t.size, 0))})`;
   $("#cleanup-delete").disabled = !candidates.length;
-  $("#cleanup-delete").textContent = `🗑 Alle löschen (${bytes(stats.reclaimable)})`;
+  $("#cleanup-delete").textContent = `🗑 Delete all (${bytes(stats.reclaimable)})`;
 }
 
 async function cleanupRun(action, ids) {
   if (action === "delete" && !confirm(ids
-    ? "Diesen Import bei allen Accounts endgültig löschen?"
-    : `Alle ${cleanupData.candidates.length} ungenutzten Importe bei allen Accounts endgültig löschen?`)) return;
+    ? "Permanently delete this import across all accounts?"
+    : `Permanently delete all ${cleanupData.candidates.length} unused imports across all accounts?`)) return;
   const r = await api("admin/cleanup/run", { method: "POST", body: { action, ids } });
-  toast(`${r.archived + r.deleted} Datei(en) aufgeräumt, ${bytes(r.freed)} frei.`
-    + (r.skipped ? ` ${r.skipped} übersprungen (nicht wiederherstellbar).` : ""));
+  toast(`${r.archived + r.deleted} file(s) cleaned up, ${bytes(r.freed)} freed.`
+    + (r.skipped ? ` ${r.skipped} skipped (not restorable).` : ""));
   await loadCleanup();
 }
 
 $("#cleanup-settings").addEventListener("submit", run(async (e) => {
   e.preventDefault();
   const f = e.target;
-  if (f.mode.value === "delete" && !confirm("Ungenutzte Importe dann automatisch bei allen Accounts endgültig löschen?")) return;
+  if (f.mode.value === "delete" && !confirm("Automatically delete unused imports across all accounts?")) return;
   await api("admin/cleanup/settings", { method: "PUT", body: { days: +f.days.value, mode: f.mode.value } });
-  toast("Gespeichert.");
+  toast("Saved.");
   await loadCleanup();
 }));
 $("#cleanup-archive").addEventListener("click", run(() => cleanupRun("archive")));

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="de">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -12,9 +12,9 @@
   <section id="login" class="login" hidden>
     <form id="login-form" class="card">
       <h1>📻 ForgeRadio</h1>
-      <label>Benutzername <input type="text" id="login-user" autocomplete="username" autocapitalize="none" spellcheck="false" required autofocus></label>
-      <label>Passwort <input type="password" id="login-password" autocomplete="current-password" required></label>
-      <button class="primary" type="submit">Anmelden</button>
+      <label>Username <input type="text" id="login-user" autocomplete="username" autocapitalize="none" spellcheck="false" required autofocus></label>
+      <label>Password <input type="password" id="login-password" autocomplete="current-password" required></label>
+      <button class="primary" type="submit">Sign in</button>
       <p id="login-error" class="error" hidden></p>
     </form>
   </section>
@@ -24,16 +24,16 @@
     <header class="topbar">
       <h1>📻 ForgeRadio <span id="version" class="version"></span></h1>
       <span id="who" class="who"></span>
-      <span id="conn" class="conn" title="Verbindung zum Server">●</span>
-      <a id="full-view" class="ghost small button" href="./" target="_blank" rel="noopener" title="Vollansicht in neuem Browser-Tab">Vollansicht ↗</a>
-      <a id="backup" class="ghost small button" href="api/backup" download title="Eigene Bibliothek und Playlists als JSON herunterladen">Backup</a>
-      <button id="logout-all" class="ghost small" title="Alle Geräte abmelden, auf denen du angemeldet bist">Überall abmelden</button>
-      <button id="logout" class="ghost small">Abmelden</button>
+      <span id="conn" class="conn" title="Server connection">●</span>
+      <a id="full-view" class="ghost small button" href="./" target="_blank" rel="noopener" title="Open full view in a new browser tab">Full view ↗</a>
+      <a id="backup" class="ghost small button" href="api/backup" download title="Download your library and playlists as JSON">Backup</a>
+      <button id="logout-all" class="ghost small" title="Sign out all devices where you are logged in">Sign out everywhere</button>
+      <button id="logout" class="ghost small">Sign out</button>
     </header>
 
     <section class="decks">
       <article class="deck" data-channel="music">
-        <header><h2>🎵 Musik</h2></header>
+        <header><h2>🎵 Music</h2></header>
         <div class="deck-body"></div>
       </article>
       <article class="deck" data-channel="ambience">
@@ -50,22 +50,22 @@
     <section class="card playlists">
       <header class="lib-head">
         <h2>Playlists</h2>
-        <button id="pl-new" class="small">+ Neue Playlist</button>
+        <button id="pl-new" class="small">+ New Playlist</button>
       </header>
       <ul id="playlists" class="pl-list"></ul>
     </section>
 
     <section class="card library">
       <header class="lib-head">
-        <h2>Bibliothek</h2>
-        <input id="search" type="search" placeholder="Suchen …">
+        <h2>Library</h2>
+        <input id="search" type="search" placeholder="Search …">
         <select id="filter">
-          <option value="">Alle</option>
-          <option value="music">Musik</option>
+          <option value="">All</option>
+          <option value="music">Music</option>
           <option value="ambience">Ambience</option>
-          <option value="stale">⏳ Ungenutzt</option>
-          <option value="archived">📦 Aufgeräumt</option>
-          <option value="pinned">📌 Angepinnt</option>
+          <option value="stale">⏳ Unused</option>
+          <option value="archived">📦 Archived</option>
+          <option value="pinned">📌 Pinned</option>
         </select>
       </header>
       <ul id="tracks" class="tracks"></ul>
@@ -73,38 +73,38 @@
 
     <section class="card fold station">
       <details id="station">
-        <summary><h2>Mein Sender &amp; Konto</h2> <span id="station-summary" class="muted"></span></summary>
+        <summary><h2>My Station &amp; Account</h2> <span id="station-summary" class="muted"></span></summary>
         <div class="cleanup-body">
-          <p class="hint">Mit dem <b>Sender-Schlüssel</b> hört eine Foundry-Welt deinen Sender: Trage ihn in Foundry unter
-            <i>Einstellungen → Moduleinstellungen → ForgeRadio → Sender-Schlüssel</i> ein. Der Schlüssel erlaubt nur Zuhören, nicht Steuern.
-            Erzeugst du einen neuen, hören Welten mit dem alten Schlüssel sofort nichts mehr.</p>
+          <p class="hint">The <b>station key</b> connects a Foundry world to your station: enter it in Foundry under
+            <i>Configure Settings → Module Settings → ForgeRadio → Station key</i>. The key only grants listen access, not control.
+            If you regenerate the key, worlds using the old key stop receiving audio immediately.</p>
           <div class="station-key">
-            <input id="station-key" type="text" readonly aria-label="Sender-Schlüssel">
-            <button id="station-copy" class="small">Kopieren</button>
-            <button id="station-show" class="small">Anzeigen</button>
-            <button id="station-new" class="small danger">Neu erzeugen</button>
+            <input id="station-key" type="text" readonly aria-label="Station key">
+            <button id="station-copy" class="small">Copy</button>
+            <button id="station-show" class="small">Show</button>
+            <button id="station-new" class="small danger">Regenerate</button>
           </div>
-          <h3>Passwort ändern</h3>
+          <h3>Change password</h3>
           <form id="pw-form" class="pw-form">
-            <input name="current" type="password" autocomplete="current-password" placeholder="Aktuelles Passwort" required>
-            <input name="password" type="password" autocomplete="new-password" placeholder="Neues Passwort (min. 8 Zeichen)" minlength="8" required>
-            <button type="submit" class="small">Ändern</button>
+            <input name="current" type="password" autocomplete="current-password" placeholder="Current password" required>
+            <input name="password" type="password" autocomplete="new-password" placeholder="New password (min. 8 characters)" minlength="8" required>
+            <button type="submit" class="small">Update</button>
           </form>
         </div>
       </details>
     </section>
   </main>
 
-  <div id="preview" class="preview" hidden role="region" aria-label="Vorhören">
-    <button id="pv-toggle" class="icon" title="Pause / Weiter">⏸</button>
+  <div id="preview" class="preview" hidden role="region" aria-label="Local preview">
+    <button id="pv-toggle" class="icon" title="Pause / Resume">⏸</button>
     <div class="pv-main">
-      <div class="pv-head"><span class="pv-label">🎧 Vorhören · nur für dich</span> <span id="pv-title"></span></div>
+      <div class="pv-head"><span class="pv-label">🎧 Preview · only for you</span> <span id="pv-title"></span></div>
       <div class="pv-seek"><span id="pv-pos">0:00</span><input id="pv-bar" type="range" min="0" max="1" step="0.1" value="0" aria-label="Position"><span id="pv-dur">–:––</span></div>
     </div>
-    <label class="pv-vol" title="Lautstärke (nur Vorhören)">🔊 <input id="pv-vol" type="range" min="0" max="1" step="0.01" aria-label="Lautstärke Vorhören"></label>
-    <button id="pv-close" class="icon" title="Vorhören beenden (Esc)">✕</button>
+    <label class="pv-vol" title="Volume (preview only)">🔊 <input id="pv-vol" type="range" min="0" max="1" step="0.01" aria-label="Preview volume"></label>
+    <button id="pv-close" class="icon" title="Stop preview (Esc)">✕</button>
   </div>
-  <div id="update" class="update" hidden><span></span> <a href="" class="button small">Jetzt neu laden</a></div>
+  <div id="update" class="update" hidden><span></span> <a href="" class="button small">Reload now</a></div>
   <div id="toast" class="toast" hidden></div>
   <script src="app.js" type="module"></script>
 </body>

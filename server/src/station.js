@@ -31,7 +31,7 @@ export class Station {
 
   /** Einzelnen Track starten (beendet Playlist-Modus, lädt Aufgeräumtes neu). */
   playTrack(ch, t, { fade, position } = {}) {
-    if (t.status === "error") throw Object.assign(new Error(`Track defekt: ${t.error}`), { status: 409 });
+    if (t.status === "error") throw Object.assign(new Error(`Track failed: ${t.error}`), { status: 409 });
     t = this.sources.restore(t);
     const loop = this.player.release(ch);
     this.channels.play(ch, this.sources.playable(t), { fade, position, loop });

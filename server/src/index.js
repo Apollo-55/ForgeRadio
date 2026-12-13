@@ -100,7 +100,7 @@ function deleteTrack(id) {
 /** Account mit allem löschen: Sender, Playlists, Tracks (Dateien nur, wenn sonst niemand sie nutzt). */
 function deleteUser(id) {
   stations.remove(id);
-  closeSockets((ws) => ws.ownerId === id, 4003, "Account gelöscht");
+  closeSockets((ws) => ws.ownerId === id, 4003, "Account deleted");
   playlists.removeOwner(id);
   for (const t of library.list(id)) library.remove(t.id);
   auth.revokeUser(id);
@@ -189,7 +189,7 @@ app.get("/api/health", (_req, res) => res.json({ ok: true, version: VERSION }));
 // diesen Header tragen (kann ein fremdes Formular nicht setzen).
 function requireAppHeader(req, _res, next) {
   if (req.method !== "GET" && req.method !== "HEAD" && req.get("x-requested-with") !== "foundry-radio") {
-    return next(httpError(403, "Fehlender Header X-Requested-With"));
+    return next(httpError(403, "Missing X-Requested-With header"));
   }
   next();
 }
@@ -201,7 +201,7 @@ app.post("/api/login", requireAppHeader, (req, res) => {
   if (blocked) {
     const wait = auth.loginLimiter.retryAfter(blocked);
     res.set("Retry-After", String(wait));
-    throw httpError(429, `Zu viele Versuche – bitte in ${Math.ceil(wait / 60)} min erneut.`);
+    throw httpError(429, `Too many attempts – please try again in ${Math.ceil(wait / 60)} min.`);
   }
   const pw = req.body?.password;
   let user = null;
@@ -212,7 +212,7 @@ app.post("/api/login", requireAppHeader, (req, res) => {
   }
   if (!user) {
     console.warn(`[auth] fehlgeschlagener Login für „${name}“ von ${req.ip}`);
-    throw httpError(401, "Benutzername oder Passwort falsch");
+    throw httpError(401, "Invalid username or password");
   }
   for (const k of keys) auth.loginLimiter.reset(k);
   const token = auth.createSession({ userId: user.id, ip: req.ip, ua: String(req.get("user-agent") || "").slice(0, 200) });
@@ -239,8 +239,8 @@ api.use(requireAppHeader);
 api.use((req, _res, next) => {
   const token = Auth.tokenFrom(req);
   const user = userFrom(req);
-  if (!user) return next(httpError(401, "Nicht angemeldet"));
-  if (!apiLimiter.take(token)) return next(httpError(429, "Zu viele Anfragen"));
+  if (!user) return next(httpError(401, "Not signed in"));
+  if (!apiLimiter.take(token)) return next(httpError(429, "Too many requests"));
   req.user = user;
   next();
 });
@@ -261,14 +261,14 @@ api.get("/session", (req, res) => {
 api.post("/sessions/revoke-all", (req, res) => {
   auth.revokeUser(req.user.id);
   auth.clearCookie(res);
-  closeSockets((ws) => ws.kind !== "listener" && ws.userId === req.user.id, 4001, "Abgemeldet");
+  closeSockets((ws) => ws.kind !== "listener" && ws.userId === req.user.id, 4001, "Signed out");
   res.json({ ok: true });
 });
 
 // ---------- Admin (nur Verwaltung, kein eigenes Radio) ----------
 
 const admin = express.Router();
-admin.use((req, _res, next) => next(req.user.role === "admin" ? undefined : httpError(403, "Nur für den Admin")));
+admin.use((req, _res, next) => next(req.user.role === "admin" ? undefined : httpError(403, "Admin only")));
 
 function userRow(u) {
   const usage = library.usage(u.id);
@@ -299,26 +299,26 @@ admin.post("/users", (req, res) => {
 
 admin.patch("/users/:id", (req, res) => {
   const { name, password } = req.body ?? {};
-  if (!users.users.has(req.params.id)) throw httpError(404, "Account nicht gefunden");
+  if (!users.users.has(req.params.id)) throw httpError(404, "Account not found");
   if (name != null) users.rename(req.params.id, name);
   if (password != null) {
     users.setPassword(req.params.id, password);
     auth.revokeUser(req.params.id); // altes Passwort → alle Geräte neu anmelden
-    closeSockets((ws) => ws.kind === "app" && ws.userId === req.params.id, 4001, "Passwort geändert");
+    closeSockets((ws) => ws.kind === "app" && ws.userId === req.params.id, 4001, "Password changed");
   }
   res.json(userRow(users.get(req.params.id)));
 });
 
 admin.post("/users/:id/revoke-sessions", (req, res) => {
-  if (!users.users.has(req.params.id)) throw httpError(404, "Account nicht gefunden");
+  if (!users.users.has(req.params.id)) throw httpError(404, "Account not found");
   auth.revokeUser(req.params.id);
-  closeSockets((ws) => ws.kind === "app" && ws.userId === req.params.id, 4001, "Abgemeldet");
+  closeSockets((ws) => ws.kind === "app" && ws.userId === req.params.id, 4001, "Signed out");
   res.json({ ok: true });
 });
 
 admin.delete("/users/:id", (req, res) => {
   const u = users.users.get(req.params.id);
-  if (!u) throw httpError(404, "Account nicht gefunden");
+  if (!u) throw httpError(404, "Account not found");
   deleteUser(u.id);
   console.log(`[admin] Account „${u.name}“ gelöscht`);
   res.json({ ok: true });
@@ -326,7 +326,7 @@ admin.delete("/users/:id", (req, res) => {
 
 admin.post("/legacy/assign", (req, res) => {
   const u = users.users.get(String(req.body?.userId ?? ""));
-  if (!u) throw httpError(404, "Account nicht gefunden");
+  if (!u) throw httpError(404, "Account not found");
   res.json(assignLegacy(u.id));
 });
 
@@ -339,7 +339,7 @@ admin.get("/cleanup", (_req, res) => {
     candidates: cleanup.candidates().map(({ media: m, linked, lastUsed }) => ({
       id: m.id, title: m.title, source: m.source, lastUsed,
       size: cleanup.fileSize(m), archivable: cleanup.canArchive(m),
-      owners: [...new Set(linked.map((t) => owners.get(t.ownerId) ?? "ohne Account"))],
+      owners: [...new Set(linked.map((t) => owners.get(t.ownerId) ?? "unassigned"))],
     })),
   });
 });
@@ -352,7 +352,7 @@ admin.put("/cleanup/settings", (req, res) => {
 
 admin.post("/cleanup/run", (req, res) => {
   const { action, ids } = req.body ?? {};
-  if (action !== "archive" && action !== "delete") throw httpError(400, "Unbekannte Aktion");
+  if (action !== "archive" && action !== "delete") throw httpError(400, "Unknown action");
   res.json(cleanup.run(action, Array.isArray(ids) ? ids.map(String) : undefined));
 });
 
@@ -361,14 +361,14 @@ api.use("/admin", admin);
 // ---------- Ab hier: das eigene Radio eines Accounts ----------
 
 api.use((req, _res, next) => {
-  if (req.user.role === "admin") return next(httpError(403, "Der Admin hat kein eigenes Radio – bitte mit einem Account anmelden."));
+  if (req.user.role === "admin") return next(httpError(403, "The admin account has no radio – please sign in with a user account."));
   req.station = stations.get(req.user.id);
   next();
 });
 
 api.post("/account/password", (req, res) => {
   const { current, password } = req.body ?? {};
-  if (!users.verify(req.user.name, current)) throw httpError(403, "Aktuelles Passwort ist falsch");
+  if (!users.verify(req.user.name, current)) throw httpError(403, "Current password is incorrect");
   users.setPassword(req.user.id, password);
   // Andere Geräte abmelden, dieses bleibt angemeldet.
   const token = Auth.tokenFrom(req);
@@ -384,19 +384,19 @@ api.get("/station", (req, res) => res.json(stationInfo(req.user)));
 api.post("/station/regenerate", (req, res) => {
   const u = users.regenerateKey(req.user.id);
   // Wer mit dem alten Schlüssel zuhört, fliegt raus.
-  closeSockets((ws) => ws.kind === "listener" && ws.ownerId === u.id, 4004, "Sender-Schlüssel wurde geändert");
+  closeSockets((ws) => ws.kind === "listener" && ws.ownerId === u.id, 4004, "Station key changed");
   res.json(stationInfo(u));
 });
 
 /** Track des angemeldeten Accounts oder 404. */
 function ownTrack(req, id) {
   const t = library.getOwned(String(id ?? ""), req.user.id);
-  if (!t) throw httpError(404, "Track nicht gefunden");
+  if (!t) throw httpError(404, "Track not found");
   return t;
 }
 function ownPlaylist(req, id) {
   const p = playlists.getOwned(String(id ?? ""), req.user.id);
-  if (!p) throw httpError(404, "Playlist nicht gefunden");
+  if (!p) throw httpError(404, "Playlist not found");
   return p;
 }
 
@@ -458,9 +458,9 @@ const upload = multer({
   fileFilter: (req, file, cb) => {
     // Nur Quellen mit Datei-Feld dürfen Dateien annehmen.
     const src = sources.sources.get(req.params.id)?.src;
-    if (!src?.fields?.some((f) => f.type === "file")) return cb(httpError(400, "Diese Quelle nimmt keine Dateien an"));
+    if (!src?.fields?.some((f) => f.type === "file")) return cb(httpError(400, "This source does not accept file uploads"));
     const ok = /^audio\//.test(file.mimetype) || /\.(mp3|ogg|oga|opus|wav|flac|m4a|aac|webm)$/i.test(file.originalname);
-    cb(ok ? null : httpError(400, `Keine Audiodatei: ${file.originalname}`), ok);
+    cb(ok ? null : httpError(400, `Not an audio file: ${file.originalname}`), ok);
   },
 });
 
@@ -509,7 +509,7 @@ api.post("/channels/:ch/:action", (req, res) => {
     case "resume": channels.resume(ch); break;
     case "seek": channels.seek(ch, body.position); break;
     case "set": channels.set(ch, body); break;
-    default: throw httpError(404, "Unbekannte Aktion");
+    default: throw httpError(404, "Unknown action");
   }
   res.json(channels.snapshot());
 });
@@ -536,7 +536,7 @@ api.post("/playlists/:id/tracks", (req, res) => {
   const ids = [].concat(req.body?.trackIds ?? req.body?.trackId ?? []).map(String);
   for (const id of ids) {
     const t = ownTrack(req, id);
-    if (t.live) throw httpError(400, `„${t.title}“ ist ein Live-Stream und hat kein Ende – passt nicht in eine Playlist`);
+    if (t.live) throw httpError(400, `"${t.title}" is a live stream and has no end – cannot be added to a playlist`);
   }
   const fresh = ids.filter((id) => !p.trackIds.includes(id));
   res.json(playlists.update(p.id, { trackIds: [...p.trackIds, ...fresh] }));
@@ -554,7 +554,7 @@ app.use("/api", api);
 
 app.get("/media/:id", (req, res, next) => {
   const t = library.getMedia(req.params.id);
-  if (!t) return next(httpError(404, "Nicht gefunden"));
+  if (!t) return next(httpError(404, "Not found"));
   res.set("Access-Control-Allow-Origin", "*");
 
   const live = activeImports.get(t.id);
@@ -563,7 +563,7 @@ app.get("/media/:id", (req, res, next) => {
     return live.pipeTo(res);
   }
   const file = library.filePath(t);
-  if (!file || !fs.existsSync(file)) return next(httpError(404, "Datei fehlt"));
+  if (!file || !fs.existsSync(file)) return next(httpError(404, "File missing"));
   res.sendFile(file, { maxAge: "7d", immutable: true });
 });
 
@@ -628,7 +628,7 @@ app.use(express.static(path.join(__dirname, "../public"), {
 app.use((err, _req, res, _next) => {
   const status = err.status || (err.code === "LIMIT_FILE_SIZE" ? 413 : err.code?.startsWith?.("LIMIT_") ? 400 : 500);
   if (status >= 500) console.error(err);
-  res.status(status).json({ error: status >= 500 ? "Interner Fehler – siehe Server-Log" : err.message });
+  res.status(status).json({ error: status >= 500 ? "Internal error – see server logs" : err.message });
 });
 
 // ---------- WebSocket ----------
@@ -685,7 +685,7 @@ wss.on("connection", (ws, req) => {
 
   if (params.has("app")) {
     const user = sameOrigin(req) ? userFrom(req) : null;
-    if (!user) return ws.close(4001, "Nicht angemeldet");
+    if (!user) return ws.close(4001, "Not signed in");
     ws.userId = user.id;
     if (user.role === "admin") ws.kind = "admin";
     else {
@@ -695,9 +695,9 @@ wss.on("connection", (ws, req) => {
     }
   } else {
     const key = params.get("station");
-    if (!key) return ws.close(4002, "Kein Sender-Schlüssel eingestellt");
+    if (!key) return ws.close(4002, "No station key configured");
     const user = users.byStationKey(key);
-    if (!user) return ws.close(4004, "Unbekannter Sender-Schlüssel");
+    if (!user) return ws.close(4004, "Unknown station key");
     ws.kind = "listener";
     ws.ownerId = user.id;
     send(ws, { type: "state", ...stations.get(user.id).channels.snapshot() });
@@ -737,7 +737,7 @@ server.listen(PORT, () => {
 // ohne sie aktiv zu schließen, würde server.close() ewig warten (docker stop bräuchte 10 s + SIGKILL).
 function shutdown() {
   auth.flush();
-  for (const ws of wss.clients) ws.close(1001, "Server startet neu");
+  for (const ws of wss.clients) ws.close(1001, "Server restarting");
   wss.close();
   server.close(() => process.exit(0));
   server.closeAllConnections?.();

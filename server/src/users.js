@@ -59,17 +59,17 @@ export class UserStore {
   #checkName(name, exceptId) {
     name = String(name ?? "").trim();
     if (!NAME_RE.test(name)) {
-      throw Object.assign(new Error("Name: 2–32 Zeichen, Buchstaben, Ziffern, Leerzeichen, _ . -"), { status: 400 });
+      throw Object.assign(new Error("Name: 2–32 characters (letters, digits, spaces, _ . -)"), { status: 400 });
     }
-    if (norm(name) === norm(this.adminName)) throw Object.assign(new Error("Dieser Name ist für den Admin reserviert"), { status: 409 });
+    if (norm(name) === norm(this.adminName)) throw Object.assign(new Error("This name is reserved for the admin"), { status: 409 });
     const other = this.byName(name);
-    if (other && other.id !== exceptId) throw Object.assign(new Error("Diesen Namen gibt es schon"), { status: 409 });
+    if (other && other.id !== exceptId) throw Object.assign(new Error("An account with this name already exists"), { status: 409 });
     return name;
   }
 
   static checkPassword(pw) {
     if (typeof pw !== "string" || pw.length < MIN_PASSWORD || pw.length > 1024) {
-      throw Object.assign(new Error(`Passwort: mindestens ${MIN_PASSWORD} Zeichen`), { status: 400 });
+      throw Object.assign(new Error(`Password: at least ${MIN_PASSWORD} characters`), { status: 400 });
     }
   }
 

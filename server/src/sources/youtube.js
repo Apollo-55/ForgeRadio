@@ -33,9 +33,9 @@ function fetchInfo(url) {
 
 function errorHint(stderr) {
   if (/confirm you.?re not a bot|Sign in to confirm/i.test(stderr)) {
-    return "YouTube blockiert diesen Server (Bot-Erkennung). Siehe README: YTDLP_COOKIES.";
+    return "YouTube blocked this server (bot detection). See README: YTDLP_COOKIES.";
   }
-  if (/Video unavailable|Private video/i.test(stderr)) return "Video nicht verfügbar oder privat.";
+  if (/Video unavailable|Private video/i.test(stderr)) return "Video unavailable or private.";
   return null;
 }
 
@@ -46,23 +46,23 @@ function importAudio(track, url, ctx) {
 export default {
   id: "youtube",
   label: "YouTube",
-  description: "Der Track wird einmal auf den Server geladen und liegt danach in deiner Bibliothek. Er spielt schon während des Imports.",
+  description: "Downloads the track to the server once and saves it to your library. Plays while importing.",
   order: 10,
-  fields: [{ name: "url", type: "url", label: "YouTube-Link", placeholder: "https://www.youtube.com/watch?v=…", required: true }],
+  fields: [{ name: "url", type: "url", label: "YouTube link", placeholder: "https://www.youtube.com/watch?v=…", required: true }],
   actions: [
-    { id: "play", label: "Importieren & sofort spielen", primary: true, play: true },
-    { id: "add", label: "Nur importieren" },
+    { id: "play", label: "Import & play now", primary: true, play: true },
+    { id: "add", label: "Import only" },
   ],
 
   async add({ input, kind }, ctx) {
     const url = input.url.trim();
-    if (!isYoutubeUrl(url)) throw ctx.error(400, "Kein YouTube-Link");
+    if (!isYoutubeUrl(url)) throw ctx.error(400, "Not a YouTube link");
 
     const existing = ctx.findTrack((t) => t.data.origin === url && t.status !== "error");
     if (existing) return existing;
 
     // Hat ein anderer Account dasselbe Video schon, wird die Datei mitbenutzt (kein zweiter Download).
-    const track = ctx.createTrack({ title: "YouTube-Import …", kind, status: "importing", data: { origin: url }, key: url });
+    const track = ctx.createTrack({ title: "YouTube import …", kind, status: "importing", data: { origin: url }, key: url });
     if (track.linked || track.existing) return track;
 
     fetchInfo(url).then((info) => {

@@ -11,7 +11,7 @@ let loadedVersion = null; // Version, mit der diese Seite geladen wurde
 let playlists = [];
 const openPlaylists = new Set(); // aufgeklappte Playlists (bleiben beim Neuzeichnen offen)
 const sourceLabel = (id) => sourceList.find((s) => s.id === id)?.label ?? id;
-const CHANNEL_LABEL = { music: "Musik", ambience: "Ambience" };
+const CHANNEL_LABEL = { music: "Music", ambience: "Ambience" };
 const HEADERS = { "X-Requested-With": "foundry-radio" };
 
 // Kompakte Ansicht (z. B. im Fenster in Foundry): ?compact=1
@@ -28,8 +28,8 @@ async function api(path, { method = "GET", body } = {}) {
     body: body ? JSON.stringify(body) : undefined,
   });
   const data = await res.json().catch(() => ({}));
-  if (res.status === 401 && path !== "login") { showLogin(); throw new Error("Bitte erneut anmelden"); }
-  if (!res.ok) throw new Error(data.error || `Fehler ${res.status}`);
+  if (res.status === 401 && path !== "login") { showLogin(); throw new Error("Please sign in again"); }
+  if (!res.ok) throw new Error(data.error || `Error ${res.status}`);
   return data;
 }
 
@@ -79,7 +79,7 @@ $("#logout").addEventListener("click", run(async () => {
   showLogin();
 }));
 $("#logout-all").addEventListener("click", run(async () => {
-  if (!confirm("Alle angemeldeten Geräte (auch dieses) abmelden?")) return;
+  if (!confirm("Sign out all active devices (including this one)?")) return;
   await api("sessions/revoke-all", { method: "POST" });
   ws?.close(4001);
   showLogin();
@@ -129,7 +129,7 @@ async function checkVersion() {
     const { version } = await (await fetch("api/health")).json();
     if (loadedVersion && version && version !== loadedVersion) {
       const el = $("#update");
-      el.querySelector("span").textContent = `Neue Version v${version} ist da (geladen: v${loadedVersion}).`;
+      el.querySelector("span").textContent = `New version v${version} available (loaded: v${loadedVersion}).`;
       el.hidden = false;
     }
   } catch {}
@@ -155,18 +155,18 @@ function position(ch) {
 function buildDeck(deckEl) {
   const id = deckEl.dataset.channel;
   deckEl.querySelector(".deck-body").innerHTML = `
-    <div class="now"><div class="title muted">Stille</div><div class="sub"></div></div>
+    <div class="now"><div class="title muted">Silence</div><div class="sub"></div></div>
     <div class="pl-now" hidden></div>
     <div class="progress"><div class="bar"></div></div>
     <div class="times"><span class="pos">0:00</span><span class="dur"></span></div>
     <div class="controls">
-      <button class="icon" data-act="prev" title="Vorheriger Titel (Playlist)" hidden>⏮</button>
-      <button class="icon" data-act="toggle" title="Pause / Weiter">⏯</button>
-      <button class="icon" data-act="next" title="Nächster Titel (Playlist)" hidden>⏭</button>
-      <button class="icon" data-act="stop" title="Stopp (ausblenden)">⏹</button>
-      <label class="vol" title="Lautstärke für alle">🔊 <input type="range" min="0" max="1" step="0.01" data-set="volume"></label>
-      <label title="Endlosschleife"><input type="checkbox" data-set="loop"> Loop</label>
-      <label title="Überblendzeit in Sekunden">Fade <input type="number" min="0" max="15" step="0.5" data-set="fade"> s</label>
+      <button class="icon" data-act="prev" title="Previous track (playlist)" hidden>⏮</button>
+      <button class="icon" data-act="toggle" title="Pause / Resume">⏯</button>
+      <button class="icon" data-act="next" title="Next track (playlist)" hidden>⏭</button>
+      <button class="icon" data-act="stop" title="Stop (fade out)">⏹</button>
+      <label class="vol" title="Volume for all listeners">🔊 <input type="range" min="0" max="1" step="0.01" data-set="volume"></label>
+      <label title="Loop track"><input type="checkbox" data-set="loop"> Loop</label>
+      <label title="Crossfade duration in seconds">Fade <input type="number" min="0" max="15" step="0.5" data-set="fade"> s</label>
     </div>`;
 
   const ch = () => state?.[id];
@@ -205,17 +205,17 @@ function renderDecks() {
     const c = state?.[id];
     if (!c) continue;
     const title = $(".now .title", deckEl);
-    title.textContent = c.track ? c.track.title : "Stille";
+    title.textContent = c.track ? c.track.title : "Silence";
     title.classList.toggle("muted", !c.track);
     $(".now .sub", deckEl).textContent = c.track
-      ? `${sourceLabel(c.track.source)}${c.track.live ? " · live" : ""}${c.playing ? "" : " · pausiert"}`
+      ? `${sourceLabel(c.track.source)}${c.track.live ? " · live" : ""}${c.playing ? "" : " · paused"}`
       : "";
     const pl = c.playlist;
     const plEl = $(".pl-now", deckEl);
     plEl.hidden = !pl;
     if (pl) {
       plEl.innerHTML = `<span class="pl-name">▤ ${esc(pl.name)}</span> <span class="muted">${pl.index + 1}/${pl.count}${pl.shuffle ? " · 🔀" : ""}${pl.repeat ? " · 🔁" : ""}</span>`
-        + `<div class="muted">${pl.next ? `Als Nächstes: ${esc(pl.next)}` : "Letzter Titel"}${c.loop ? " · Loop an – Playlist hält an diesem Titel" : ""}</div>`;
+        + `<div class="muted">${pl.next ? `Up next: ${esc(pl.next)}` : "Last track"}${c.loop ? " · Loop on – playlist paused on this track" : ""}</div>`;
     }
     $('[data-act="prev"]', deckEl).hidden = !pl;
     $('[data-act="next"]', deckEl).hidden = !pl;
@@ -268,7 +268,7 @@ function renderTracks() {
     (!q || t.title.toLowerCase().includes(q) || t.tags.some((g) => g.toLowerCase().includes(q))));
 
   if (!shown.length) {
-    list.innerHTML = `<li class="empty">${tracks.length ? "Nichts gefunden." : "Noch keine Tracks – füge oben welche hinzu."}</li>`;
+    list.innerHTML = `<li class="empty">${tracks.length ? "Nothing found." : "No tracks yet – add some above."}</li>`;
     return;
   }
 
@@ -279,10 +279,10 @@ function renderTracks() {
 
     const restorable = sourceList.find((s) => s.id === t.source)?.restorable;
     const status = t.status === "importing"
-      ? `<span><span class="spin">⟳</span> importiert …</span>`
+      ? `<span><span class="spin">⟳</span> importing …</span>`
       : t.status === "error" ? `<span class="err" title="${esc(t.error)}">⚠ ${esc(t.error)}</span>`
-      : t.status === "archived" ? `<span class="badge archived" title="Audiodatei wurde aufgeräumt">📦 ${restorable ? "aufgeräumt – lädt beim Abspielen neu" : "aufgeräumt"}</span>`
-      : t.stale ? `<span class="badge stale" title="Zuletzt gespielt: ${esc(ago(t.lastPlayedAt ?? t.createdAt))}">⏳ ungenutzt seit ${esc(ago(t.lastPlayedAt ?? t.createdAt))}</span>` : "";
+      : t.status === "archived" ? `<span class="badge archived" title="Audio file was archived">📦 ${restorable ? "archived – reloads on play" : "archived"}</span>`
+      : t.stale ? `<span class="badge stale" title="Last played: ${esc(ago(t.lastPlayedAt ?? t.createdAt))}">⏳ unused · ${esc(ago(t.lastPlayedAt ?? t.createdAt))}</span>` : "";
     li.innerHTML = `
       <div class="meta">
         <div class="name">${esc(t.title)}</div>
@@ -296,16 +296,16 @@ function renderTracks() {
       </div>
       <div class="actions">
         ${pvButton(`t:${t.id}`, t.title, trackUrl(t), { live: t.live, disabled: !canPreview(t) })}
-        <button class="small play-m" data-play="music" title="Auf Kanal Musik spielen">▶ Musik</button>
-        <button class="small play-a" data-play="ambience" title="Auf Kanal Ambience spielen">▶ Ambience</button>
-        <select class="small add-pl" title="Zu Playlist hinzufügen" ${t.live ? "disabled" : ""}>
+        <button class="small play-m" data-play="music" title="Play on Music channel">▶ Music</button>
+        <button class="small play-a" data-play="ambience" title="Play on Ambience channel">▶ Ambience</button>
+        <select class="small add-pl" title="Add to playlist" ${t.live ? "disabled" : ""}>
           <option value="">+ Playlist</option>
           ${playlists.map((p) => `<option value="${esc(p.id)}">${esc(p.name)}${p.trackIds.includes(t.id) ? " ✓" : ""}</option>`).join("")}
-          <option value="__new">Neue Playlist …</option>
+          <option value="__new">New playlist …</option>
         </select>
-        <button class="small pin ${t.pinned ? "active" : ""}" data-pin title="${t.pinned ? "Angepinnt – wird nie aufgeräumt" : "Anpinnen: nie aufräumen"}">📌</button>
-        <button class="small" data-edit title="Umbenennen / Tags">✎</button>
-        <button class="small danger" data-del title="Löschen">🗑</button>
+        <button class="small pin ${t.pinned ? "active" : ""}" data-pin title="${t.pinned ? "Pinned – never cleaned up" : "Pin: exclude from cleanup"}">📌</button>
+        <button class="small" data-edit title="Rename / Tags">✎</button>
+        <button class="small danger" data-del title="Delete">🗑</button>
       </div>`;
     for (const b of $$("[data-play]", li)) {
       b.disabled = t.status === "error" || (t.status === "archived" && !restorable);
@@ -313,23 +313,23 @@ function renderTracks() {
     }
     $("[data-pin]", li).onclick = run(() => api(`tracks/${t.id}`, { method: "PATCH", body: { pinned: !t.pinned } }));
     const sel = $(".add-pl", li);
-    if (t.live) sel.title = "Live-Streams haben kein Ende und passen nicht in Playlists";
+    if (t.live) sel.title = "Live streams have no end and cannot be added to playlists";
     sel.onchange = run(async () => {
       let id = sel.value;
       sel.value = "";
       if (!id) return;
       if (id === "__new") {
-        const name = prompt("Name der neuen Playlist");
+        const name = prompt("New playlist name");
         if (!name) return;
         id = (await api("playlists", { method: "POST", body: { name, kind: t.kind } })).id;
       }
       const p = await api(`playlists/${id}/tracks`, { method: "POST", body: { trackId: t.id } });
-      toast(`Zu „${p.name}“ hinzugefügt.`);
+      toast(`Added to "${p.name}".`);
     });
     $("[data-edit]", li).onclick = run(async () => {
-      const title = prompt("Titel", t.title);
+      const title = prompt("Title", t.title);
       if (title == null) return;
-      const tags = prompt("Tags (mit Komma getrennt)", t.tags.join(", "));
+      const tags = prompt("Tags (comma-separated)", t.tags.join(", "));
       if (tags == null) return;
       await api(`tracks/${t.id}`, {
         method: "PATCH",
@@ -337,7 +337,7 @@ function renderTracks() {
       });
     });
     $("[data-del]", li).onclick = run(async () => {
-      if (!confirm(`„${t.title}“ löschen?`)) return;
+      if (!confirm(`Delete "${t.title}"?`)) return;
       await api(`tracks/${t.id}`, { method: "DELETE" });
     });
     return li;
@@ -351,10 +351,10 @@ $("#filter").addEventListener("change", renderTracks);
 
 function ago(ts) {
   const d = Math.floor((Date.now() - ts) / 86400000);
-  if (d < 1) return "heute";
-  if (d === 1) return "gestern";
-  if (d < 60) return `${d} Tagen`;
-  return `${Math.round(d / 30)} Monaten`;
+  if (d < 1) return "today";
+  if (d === 1) return "yesterday";
+  if (d < 60) return `${d} days ago`;
+  return `${Math.round(d / 30)} months ago`;
 }
 
 /* ---------------- Mein Sender & Konto ---------------- */
@@ -367,8 +367,8 @@ function renderStation() {
   key.value = station.key;
   key.type = $("#station-show").dataset.shown ? "text" : "password";
   $("#station-summary").textContent = station.listeners
-    ? `${station.listeners} Foundry-Client${station.listeners === 1 ? "" : "s"} hör${station.listeners === 1 ? "t" : "en"} zu`
-    : "niemand hört gerade zu";
+    ? `${station.listeners} Foundry client${station.listeners === 1 ? "" : "s"} listening`
+    : "no active listeners";
 }
 
 async function loadStation() {
@@ -379,25 +379,25 @@ async function loadStation() {
 $("#station-show").addEventListener("click", (e) => {
   const b = e.currentTarget;
   if (b.dataset.shown) delete b.dataset.shown; else b.dataset.shown = "1";
-  b.textContent = b.dataset.shown ? "Verbergen" : "Anzeigen";
+  b.textContent = b.dataset.shown ? "Hide" : "Show";
   renderStation();
 });
 $("#station-copy").addEventListener("click", run(async () => {
   await navigator.clipboard.writeText(station?.key ?? "");
-  toast("Sender-Schlüssel kopiert.");
+  toast("Station key copied.");
 }));
 $("#station-new").addEventListener("click", run(async () => {
-  if (!confirm("Neuen Sender-Schlüssel erzeugen? Foundry-Welten mit dem alten Schlüssel hören dann nichts mehr, bis du den neuen einträgst.")) return;
+  if (!confirm("Generate a new station key? Foundry worlds using the old key will stop receiving audio until you update it.")) return;
   station = await api("station/regenerate", { method: "POST" });
   renderStation();
-  toast("Neuer Schlüssel erzeugt – jetzt in Foundry eintragen.");
+  toast("New key generated – update it in Foundry now.");
 }));
 $("#pw-form").addEventListener("submit", run(async (e) => {
   e.preventDefault();
   const f = e.target;
   await api("account/password", { method: "POST", body: { current: f.current.value, password: f.password.value } });
   f.reset();
-  toast("Passwort geändert. Andere Geräte wurden abgemeldet.");
+  toast("Password updated. Other devices have been signed out.");
 }));
 // Zuhörerzahl gelegentlich auffrischen, solange der Bereich offen ist.
 setInterval(() => { if ($("#station").open && !$("#app").hidden) loadStation().catch(() => {}); }, 15000);
@@ -411,7 +411,7 @@ async function loadPlaylists() {
 }
 
 $("#pl-new").addEventListener("click", run(async () => {
-  const name = prompt("Name der neuen Playlist");
+  const name = prompt("New playlist name");
   if (!name) return;
   const p = await api("playlists", { method: "POST", body: { name } });
   openPlaylists.add(p.id);
@@ -422,7 +422,7 @@ const savePl = (p, patch) => api(`playlists/${p.id}`, { method: "PATCH", body: p
 function renderPlaylists() {
   const list = $("#playlists");
   if (!playlists.length) {
-    list.innerHTML = `<li class="empty">Noch keine Playlists. Lege eine an oder nutze „+ Playlist“ bei einem Track.</li>`;
+    list.innerHTML = `<li class="empty">No playlists yet. Create one above or use "+ Playlist" on any track.</li>`;
     return;
   }
   const byId = new Map(tracks.map((t) => [t.id, t]));
@@ -436,28 +436,28 @@ function renderPlaylists() {
     li.className = "pl" + (activeOn ? ` playing-${activeOn}` : "");
     li.innerHTML = `
       <div class="pl-head">
-        <button class="ghost small pl-toggle" aria-expanded="${openPlaylists.has(p.id)}" title="Auf-/zuklappen">${openPlaylists.has(p.id) ? "▾" : "▸"}</button>
+        <button class="ghost small pl-toggle" aria-expanded="${openPlaylists.has(p.id)}" title="Expand / collapse">${openPlaylists.has(p.id) ? "▾" : "▸"}</button>
         <div class="meta">
           <div class="name">${esc(p.name)}</div>
           <div class="info">
-            <span>${items.length} Track${items.length === 1 ? "" : "s"}</span>
+            <span>${items.length} track${items.length === 1 ? "" : "s"}</span>
             ${total ? `<span>${fmt(total)}</span>` : ""}
-            ${p.shuffle ? "<span>🔀 Zufall</span>" : ""}${p.repeat ? "<span>🔁 Wiederholen</span>" : ""}
-            ${activeOn ? `<span class="badge ${activeOn}">läuft auf ${CHANNEL_LABEL[activeOn]}</span>` : ""}
+            ${p.shuffle ? "<span>🔀 Shuffle</span>" : ""}${p.repeat ? "<span>🔁 Repeat</span>" : ""}
+            ${activeOn ? `<span class="badge ${activeOn}">playing on ${CHANNEL_LABEL[activeOn]}</span>` : ""}
           </div>
         </div>
         <div class="actions">
-          <button class="small play-m" data-start="music" ${items.length ? "" : "disabled"}>▶ Musik</button>
+          <button class="small play-m" data-start="music" ${items.length ? "" : "disabled"}>▶ Music</button>
           <button class="small play-a" data-start="ambience" ${items.length ? "" : "disabled"}>▶ Ambience</button>
         </div>
       </div>
       <div class="pl-body" ${openPlaylists.has(p.id) ? "" : "hidden"}>
         <div class="pl-opts">
-          <label><input type="checkbox" data-opt="shuffle" ${p.shuffle ? "checked" : ""}> Zufällige Reihenfolge</label>
-          <label><input type="checkbox" data-opt="repeat" ${p.repeat ? "checked" : ""}> Am Ende wiederholen</label>
+          <label><input type="checkbox" data-opt="shuffle" ${p.shuffle ? "checked" : ""}> Shuffle order</label>
+          <label><input type="checkbox" data-opt="repeat" ${p.repeat ? "checked" : ""}> Repeat at end</label>
           <span class="spacer"></span>
-          <button class="small" data-rename>✎ Umbenennen</button>
-          <button class="small danger" data-delete>🗑 Löschen</button>
+          <button class="small" data-rename>✎ Rename</button>
+          <button class="small danger" data-delete>🗑 Delete</button>
         </div>
         <ol class="pl-tracks"></ol>
       </div>`;
@@ -475,12 +475,12 @@ function renderPlaylists() {
       if (name) await savePl(p, { name });
     });
     $("[data-delete]", li).onclick = run(async () => {
-      if (!confirm(`Playlist „${p.name}“ löschen? Die Tracks bleiben in der Bibliothek.`)) return;
+      if (!confirm(`Delete playlist "${p.name}"? The tracks will remain in your library.`)) return;
       await api(`playlists/${p.id}`, { method: "DELETE" });
     });
 
     const ol = $(".pl-tracks", li);
-    if (!items.length) ol.innerHTML = `<li class="muted">Leer – füge Tracks über „+ Playlist“ in der Bibliothek hinzu.</li>`;
+    if (!items.length) ol.innerHTML = `<li class="muted">Empty – add tracks using "+ Playlist" in the library.</li>`;
     const ids = items.map((t) => t.id);
     const move = (from, to) => {
       if (to < 0 || to >= ids.length || from === to) return;
@@ -493,14 +493,14 @@ function renderPlaylists() {
       row.className = "pl-track" + (t.id === currentId ? " current" : "");
       row.draggable = true;
       row.innerHTML = `
-        <span class="grip" title="Ziehen zum Sortieren">⋮⋮</span>
+        <span class="grip" title="Drag to reorder">⋮⋮</span>
         <span class="t">${esc(t.title)}${t.status === "error" ? ' <span class="err">⚠</span>' : ""}</span>
         <span class="muted">${fmt(t.duration)}</span>
         ${pvButton(`t:${t.id}`, t.title, trackUrl(t), { live: t.live, disabled: !canPreview(t), cls: "icon-s" })}
-        <button class="small icon-s" data-up title="Nach oben" ${i === 0 ? "disabled" : ""}>↑</button>
-        <button class="small icon-s" data-down title="Nach unten" ${i === items.length - 1 ? "disabled" : ""}>↓</button>
-        <button class="small icon-s" data-from title="Playlist ab hier auf ${CHANNEL_LABEL[activeOn ?? p.kind]} spielen">▶</button>
-        <button class="small icon-s danger" data-remove title="Aus Playlist entfernen">✕</button>`;
+        <button class="small icon-s" data-up title="Move up" ${i === 0 ? "disabled" : ""}>↑</button>
+        <button class="small icon-s" data-down title="Move down" ${i === items.length - 1 ? "disabled" : ""}>↓</button>
+        <button class="small icon-s" data-from title="Play playlist from here on ${CHANNEL_LABEL[activeOn ?? p.kind]}">▶</button>
+        <button class="small icon-s danger" data-remove title="Remove from playlist">✕</button>`;
       $("[data-up]", row).onclick = run(() => move(i, i - 1));
       $("[data-down]", row).onclick = run(() => move(i, i + 1));
       $("[data-from]", row).onclick = run(() =>
@@ -523,7 +523,7 @@ function renderPlaylists() {
 
 /* ---------------- Quellen (Hinzufügen-Tabs) ---------------- */
 
-const KIND_SELECT = `<select name="kind" title="Vorgeschlagener Kanal"><option value="music">Musik</option><option value="ambience">Ambience</option></select>`;
+const KIND_SELECT = `<select name="kind" title="Suggested channel"><option value="music">Music</option><option value="ambience">Ambience</option></select>`;
 
 function renderSources() {
   const tabs = $("#source-tabs");
@@ -622,7 +622,7 @@ function buildForm(src) {
       const added = await sendForm(`api/sources/${src.id}/add`, fd, hasFile ? bar : null);
       form.reset();
       const n = added.length;
-      toast(src.actions.find((a) => a.id === action)?.play ? "Läuft gleich bei allen." : `${n} Track${n === 1 ? "" : "s"} hinzugefügt.`);
+      toast(src.actions.find((a) => a.id === action)?.play ? "Starting playback for everyone." : `${n} track${n === 1 ? "" : "s"} added.`);
     } catch (ex) {
       toast(ex.message, true);
     } finally {
@@ -647,11 +647,11 @@ function sendForm(url, formData, bar) {
     xhr.onload = () => {
       let data = {};
       try { data = JSON.parse(xhr.responseText); } catch {}
-      if (xhr.status === 401) { showLogin(); return reject(new Error("Bitte erneut anmelden")); }
-      if (xhr.status >= 400) return reject(new Error(data.error || `Fehler ${xhr.status}`));
+      if (xhr.status === 401) { showLogin(); return reject(new Error("Please sign in again")); }
+      if (xhr.status >= 400) return reject(new Error(data.error || `Error ${xhr.status}`));
       resolve(data);
     };
-    xhr.onerror = () => reject(new Error("Verbindung fehlgeschlagen"));
+    xhr.onerror = () => reject(new Error("Connection failed"));
     xhr.send(formData);
   });
 }
@@ -660,8 +660,8 @@ function buildBrowser(src) {
   const wrap = document.createElement("div");
   wrap.className = "browser";
   wrap.innerHTML = `
-    <input type="search" placeholder="${esc(src.label)} durchsuchen …">
-    <ul class="browse-list"><li class="muted">Wird geladen …</li></ul>`;
+    <input type="search" placeholder="Search ${esc(src.label)} …">
+    <ul class="browse-list"><li class="muted">Loading …</li></ul>`;
   const input = $("input", wrap);
   const list = $("ul", wrap);
   let loaded = false;
@@ -673,7 +673,7 @@ function buildBrowser(src) {
       loaded = true;
       renderBrowse(src, list, items);
     } catch (e) {
-      list.innerHTML = `<li class="err">Nicht erreichbar: ${esc(e.message)}</li>`;
+      list.innerHTML = `<li class="err">Unreachable: ${esc(e.message)}</li>`;
     }
   });
   input.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(load, 250); });
@@ -683,7 +683,7 @@ function buildBrowser(src) {
 }
 
 function renderBrowse(src, list, items) {
-  if (!items.length) { list.innerHTML = `<li class="muted">Nichts gefunden.</li>`; return; }
+  if (!items.length) { list.innerHTML = `<li class="muted">Nothing found.</li>`; return; }
   const add = (item, action) => {
     const fd = new FormData();
     for (const [k, v] of Object.entries(item.input ?? {})) fd.set(k, v);
@@ -697,11 +697,11 @@ function renderBrowse(src, list, items) {
       ${item.image ? `<img src="${esc(item.image)}" alt="" loading="lazy">` : ""}
       <div class="meta"><div>${esc(item.title)}</div><div>${esc(item.subtitle ?? "")}</div></div>
       ${item.preview ? pvButton(`b:${src.id}:${item.preview}`, item.title, item.preview) : ""}
-      <button class="small" data-add>+ Hinzufügen</button>
-      <button class="small ${item.kind === "ambience" ? "play-a" : "play-m"}" data-play title="Hinzufügen und auf ${CHANNEL_LABEL[item.kind ?? "music"]} spielen">▶</button>`;
+      <button class="small" data-add>+ Add</button>
+      <button class="small ${item.kind === "ambience" ? "play-a" : "play-m"}" data-play title="Add and play on ${CHANNEL_LABEL[item.kind ?? "music"]}">▶</button>`;
     $("[data-add]", li).onclick = run(async (e) => {
       await add(item, "add");
-      e.target.textContent = "✓ In Bibliothek";
+      e.target.textContent = "✓ In library";
     });
     $("[data-play]", li).onclick = run(async () => {
       const [track] = await add(item, "add");
@@ -725,7 +725,7 @@ const trackUrl = (t) => (t.file || t.status === "importing" ? `media/${t.mediaId
 const canPreview = (t) => t.status !== "error" && t.status !== "archived" && !!trackUrl(t);
 
 function pvButton(key, title, url, { live = false, disabled = false, cls = "" } = {}) {
-  const tip = disabled ? "Vorhören nicht möglich (aufgeräumt oder defekt)" : "Vorhören – nur für dich, die Spieler hören nichts";
+  const tip = disabled ? "Preview unavailable (archived or broken)" : "Preview – only for you, players hear nothing";
   return `<button class="small pv ${cls} ${pv.key === key ? "active" : ""}" data-pv="${esc(key)}" data-pv-title="${esc(title)}"
     data-pv-url="${esc(url ?? "")}" ${live ? "data-pv-live" : ""} title="${tip}" ${disabled ? "disabled" : ""}>🎧</button>`;
 }
@@ -741,7 +741,7 @@ function startPreview(key, title, url, live) {
   pv.audio.src = url;
   pv.audio.play().catch((e) => {
     // Ladefehler meldet der "error"-Handler unten verständlicher.
-    if (e.name === "NotAllowedError") toast("Der Browser blockiert die Wiedergabe – bitte noch einmal klicken.", true);
+    if (e.name === "NotAllowedError") toast("Browser blocked playback – please click again.", true);
   });
   $("#pv-title").textContent = title;
   $("#pv-bar").value = 0;
@@ -801,7 +801,7 @@ pv.audio.addEventListener("timeupdate", () => {
   if (!pvBar.disabled) pvBar.value = pv.audio.currentTime;
 });
 pv.audio.addEventListener("error", () => {
-  if (pv.key) toast("Vorhören nicht möglich: Die Audioquelle ist nicht erreichbar oder das Format wird nicht unterstützt.", true);
+  if (pv.key) toast("Preview failed: audio source is unreachable or format is unsupported.", true);
 });
 
 /* ---------------- Start ---------------- */

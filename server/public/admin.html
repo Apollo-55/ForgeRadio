@@ -1,78 +1,78 @@
 <!doctype html>
-<html lang="de">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>ForgeRadio · Verwaltung</title>
+  <title>ForgeRadio · Admin</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📻</text></svg>">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <section id="login" class="login" hidden>
     <form id="login-form" class="card">
-      <h1>📻 ForgeRadio · Verwaltung</h1>
-      <label>Benutzername <input type="text" id="login-user" autocomplete="username" autocapitalize="none" spellcheck="false" required autofocus></label>
-      <label>Passwort <input type="password" id="login-password" autocomplete="current-password" required></label>
-      <button class="primary" type="submit">Anmelden</button>
+      <h1>📻 ForgeRadio · Admin</h1>
+      <label>Username <input type="text" id="login-user" autocomplete="username" autocapitalize="none" spellcheck="false" required autofocus></label>
+      <label>Password <input type="password" id="login-password" autocomplete="current-password" required></label>
+      <button class="primary" type="submit">Sign in</button>
       <p id="login-error" class="error" hidden></p>
     </form>
   </section>
 
   <main id="app" hidden>
     <header class="topbar">
-      <h1>📻 ForgeRadio · Verwaltung <span id="version" class="version"></span></h1>
+      <h1>📻 ForgeRadio · Admin <span id="version" class="version"></span></h1>
       <span id="who" class="who"></span>
-      <span id="conn" class="conn" title="Verbindung zum Server">●</span>
-      <button id="logout-all" class="ghost small" title="Alle Geräte abmelden, auf denen der Admin angemeldet ist">Überall abmelden</button>
-      <button id="logout" class="ghost small">Abmelden</button>
+      <span id="conn" class="conn" title="Server connection">●</span>
+      <button id="logout-all" class="ghost small" title="Sign out all devices where the admin is logged in">Sign out everywhere</button>
+      <button id="logout" class="ghost small">Sign out</button>
     </header>
 
     <section class="card">
       <header class="lib-head"><h2>Accounts</h2></header>
       <form id="new-user" class="new-user">
-        <input name="name" type="text" placeholder="Name (2–32 Zeichen)" autocomplete="off" required>
-        <input name="password" type="password" placeholder="Passwort (min. 8 Zeichen)" autocomplete="new-password" minlength="8" required>
-        <button type="submit" class="primary">+ Account anlegen</button>
+        <input name="name" type="text" placeholder="Name (2–32 characters)" autocomplete="off" required>
+        <input name="password" type="password" placeholder="Password (min. 8 characters)" autocomplete="new-password" minlength="8" required>
+        <button type="submit" class="primary">+ Create account</button>
       </form>
-      <p class="hint">Jeder Account hat eine eigene Bibliothek, eigene Playlists und einen eigenen Sender. Mehrere Accounts können gleichzeitig zu verschiedenen Foundry-Welten streamen.
-        Gleiche Audiodateien werden nur einmal gespeichert und erst gelöscht, wenn sie in keiner Bibliothek mehr vorkommen.
-        Den Sender-Schlüssel für Foundry sieht jeder Account nach dem Anmelden unter „Mein Sender &amp; Konto“.</p>
+      <p class="hint">Each account has its own library, playlists, and station. Multiple accounts can stream to different Foundry worlds at the same time.
+        Identical audio files are stored only once and deleted only when no library references them anymore.
+        Each account finds its Foundry station key after signing in under "My Station &amp; Account".</p>
       <ul id="users" class="users"></ul>
     </section>
 
     <section id="legacy" class="card legacy" hidden>
-      <header class="lib-head"><h2>Bibliothek aus der Zeit vor den Accounts</h2></header>
+      <header class="lib-head"><h2>Legacy library (pre-accounts)</h2></header>
       <p class="hint" id="legacy-text"></p>
       <form id="legacy-form" class="new-user">
         <select name="userId" required></select>
-        <button type="submit" class="small">Diesem Account zuweisen</button>
+        <button type="submit" class="small">Assign to this account</button>
       </form>
     </section>
 
     <section class="card fold">
       <details id="cleanup">
-        <summary><h2>Speicher &amp; Aufräumen</h2> <span id="cleanup-summary" class="muted"></span></summary>
+        <summary><h2>Storage &amp; Cleanup</h2> <span id="cleanup-summary" class="muted"></span></summary>
         <div class="cleanup-body">
-          <p class="hint">Importe (z. B. von YouTube), die bei keinem Account lange gespielt wurden, werden markiert und auf Wunsch aufgeräumt.
-            <b>Archivieren</b> löscht nur die Audiodatei – die Einträge bleiben, und beim nächsten Abspielen wird der Track automatisch neu geladen.
-            <b>Löschen</b> entfernt Datei und Einträge bei allen Accounts. Nie betroffen: eigene Uploads und alles, was bei irgendeinem Account angepinnt (📌), in einer Playlist oder auf Sendung ist.</p>
+          <p class="hint">Imports (e.g. from YouTube) that have not been played by any account for a long time are flagged and optionally cleaned up.
+            <b>Archive</b> deletes only the audio file — library entries remain, and playing the track again automatically re-downloads it.
+            <b>Delete</b> removes the file and entries across all accounts. Never affected: uploaded files and anything pinned (📌), in a playlist, or currently on air for any account.</p>
           <form id="cleanup-settings" class="cleanup-settings">
-            <label>Ungenutzt nach <input name="days" type="number" min="1" max="3650" required> Tagen</label>
-            <label>Automatisch
+            <label>Unused after <input name="days" type="number" min="1" max="3650" required> days</label>
+            <label>Automatic
               <select name="mode">
-                <option value="off">nichts tun</option>
-                <option value="mark">nur markieren</option>
-                <option value="archive">archivieren (Datei löschen, Einträge behalten)</option>
-                <option value="delete">ganz löschen</option>
+                <option value="off">off</option>
+                <option value="mark">mark only</option>
+                <option value="archive">archive (delete file, keep entries)</option>
+                <option value="delete">delete completely</option>
               </select>
             </label>
-            <button type="submit" class="small">Speichern</button>
+            <button type="submit" class="small">Save</button>
           </form>
           <div id="cleanup-stats" class="cleanup-stats"></div>
           <ul id="cleanup-list" class="tracks"></ul>
           <div class="cleanup-actions">
-            <button id="cleanup-archive" class="small">📦 Alle archivieren</button>
-            <button id="cleanup-delete" class="small danger">🗑 Alle löschen</button>
+            <button id="cleanup-archive" class="small">📦 Archive all</button>
+            <button id="cleanup-delete" class="small danger">🗑 Delete all</button>
           </div>
         </div>
       </details>

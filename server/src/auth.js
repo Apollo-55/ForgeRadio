@@ -61,8 +61,8 @@ export class RateLimiter {
 export class Auth {
   constructor({ dataDir, password, passwordHash, crossSite = false }) {
     this.crossSite = crossSite; // Web-App wird von einer anderen Domain eingebettet (Foundry-Fenster)
-    if (!password && !passwordHash) throw new Error("RADIO_PASSWORD oder RADIO_PASSWORD_HASH muss gesetzt sein");
-    if (passwordHash && !passwordHash.startsWith("scrypt$")) throw new Error("RADIO_PASSWORD_HASH hat ein unbekanntes Format");
+    if (!password && !passwordHash) throw new Error("RADIO_PASSWORD or RADIO_PASSWORD_HASH must be set");
+    if (passwordHash && !passwordHash.startsWith("scrypt$")) throw new Error("RADIO_PASSWORD_HASH has an unknown format");
     this.password = password;
     this.passwordHash = passwordHash;
     this.file = path.join(dataDir, "sessions.json");

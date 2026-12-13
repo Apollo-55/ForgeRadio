@@ -7,7 +7,7 @@
       },
       "StationKey": {
         "Name": "Station key",
-        "Hint": "Your station key from the radio web app (section \"Mein Sender & Konto\"). Without a key nothing plays in this world."
+        "Hint": "Your station key from the radio web app (section \"My Station & Account\"). Without a key nothing plays in this world."
       },
       "Enabled": {
         "Name": "Play radio",

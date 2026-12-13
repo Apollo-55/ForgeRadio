@@ -7,7 +7,7 @@
       },
       "StationKey": {
         "Name": "Sender-Schlüssel",
-        "Hint": "Der Schlüssel deines Senders aus der Radio-Web-App (Bereich „Mein Sender & Konto“). Ohne Schlüssel spielt in dieser Welt nichts."
+        "Hint": "Der Schlüssel deines Senders aus der Radio-Web-App (Bereich „My Station & Account“). Ohne Schlüssel spielt in dieser Welt nichts."
       },
       "Enabled": {
         "Name": "Radio abspielen",
