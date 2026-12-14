@@ -1,102 +1,102 @@
-# Eigene Quellen schreiben
+# Writing Custom Source Plugins
 
-Jede Quelle ist **eine JavaScript-Datei**. Der Server lädt sie beim Start automatisch. Die Web-Oberfläche baut daraus einen eigenen Tab mit Formularfeldern, Buttons und optional einem durchsuchbaren Katalog. Am Kern oder an der Oberfläche musst du nichts ändern.
+Each source is **a single JavaScript file**. The server loads it automatically on startup, and the web UI builds a dedicated tab for it with form fields, action buttons, and an optional searchable catalog. You do not need to modify the core server or frontend.
 
-Es gibt zwei Ablageorte:
+There are two locations for source plugins:
 
-| Ort | Wofür |
+| Location | Purpose |
 |---|---|
-| `server/src/sources/` | eingebaute Quellen; Änderungen brauchen `docker compose up -d --build` |
-| `./data/sources/` (Volume) | **eigene Quellen ohne Neubau**: Datei hineinlegen und `docker compose restart` |
+| `server/src/sources/` | Built-in sources; changes require `docker compose up -d --build` |
+| `./data/sources/` (volume) | **Custom sources without rebuilding:** drop a file in and run `docker compose restart` |
 
-Dateien, die mit `_` beginnen, werden ignoriert. Eine eigene Quelle mit derselben `id` wie eine eingebaute ersetzt diese.
+Files starting with `_` are ignored. A custom source with the same `id` as a built-in source replaces it.
 
-> Quellen laufen mit vollen Rechten im Server. Lege nur Code ab, dem du vertraust.
+> Sources run with full server privileges. Only place code in `./data/sources/` that you trust.
 
-## Grundgerüst
+## Skeleton
 
 ```js
-// data/sources/meine-quelle.js
+// data/sources/my-source.js
 export default {
-  id: "meine-quelle",            // a–z, 0–9, „-“; wird in der Bibliothek gespeichert
-  label: "Meine Quelle",         // Tab-Beschriftung
-  description: "Kurzer Hilfetext unter dem Formular.",
-  order: 50,                     // Reihenfolge der Tabs (kleiner = weiter links)
+  id: "my-source",               // a-z, 0-9, "-"; stored in the library
+  label: "My Source",            // Tab label
+  description: "Short help text shown below the form.",
+  order: 50,                     // Tab order (smaller = further left)
 
-  // Formularfelder. Typen: text, url, textarea, select (options: [{value,label}]), file (multiple, accept)
+  // Form fields. Types: text, url, textarea, select (options: [{value,label}]), file (multiple, accept)
   fields: [
     { name: "url", type: "url", label: "Link", placeholder: "https://…", required: true },
   ],
 
-  // Buttons. play: true → der erste zurückgegebene Track startet sofort auf seinem Kanal.
+  // Buttons. play: true → the first returned track starts playing immediately on its channel.
   actions: [
-    { id: "play", label: "Hinzufügen & spielen", primary: true, play: true },
-    { id: "add",  label: "Nur hinzufügen" },
+    { id: "play", label: "Add & play", primary: true, play: true },
+    { id: "add",  label: "Add only" },
   ],
 
-  // Pflicht: erzeugt einen oder mehrere Tracks.
+  // Required: creates one or more tracks.
   async add({ input, files, kind, action }, ctx) {
     return ctx.createTrack({ title: "…", kind, url: input.url });
   },
 
-  // Optional: Katalog durchsuchen → Liste mit „+ Hinzufügen“ und „▶“.
-  // „input“ jedes Eintrags wird beim Klick an add() übergeben.
+  // Optional: searchable catalog → list with "+ Add" and "▶".
+  // Each item's `input` object is passed to add() when clicked.
   async browse({ query }, ctx) {
-    // preview (optional): Audio-URL für den 🎧-Button zum Vorhören im Browser des GM
+    // preview (optional): audio URL for the 🎧 local preview button in the GM's browser
     return [{ title: "…", subtitle: "…", image: null, kind: "ambience", preview: "https://…", input: { url: "…" } }];
   },
 
-  // Optional: aufgeräumten (archivierten) Track neu laden. Ohne restore() können Tracks
-  // dieser Quelle beim Aufräumen nur gelöscht, nicht archiviert werden.
+  // Optional: re-download an archived track. Without restore(), tracks from this source
+  // can only be deleted during cleanup, not archived.
   restore(track, ctx) {
     ctx.import(track, { url: track.data.origin });
   },
 
-  // Optional: Abspiel-URL erst beim Abspielen bestimmen (z. B. ablaufende, signierte Links).
+  // Optional: resolve the playback URL just-in-time when playing (e.g. expiring signed URLs).
   resolve(track, ctx) {
     return { url: track.url, live: false };
   },
 };
 ```
 
-## Was `add()` bekommt
+## What `add()` receives
 
-| Parameter | Inhalt |
+| Parameter | Contents |
 |---|---|
-| `input` | Formularwerte als Strings, z. B. `input.url` |
-| `files` | hochgeladene Dateien (nur bei einem `file`-Feld): `{ path, filename, originalname, size }`. Sie liegen schon in `/data/media`. |
-| `kind` | `"music"` oder `"ambience"` (Auswahl im Formular) |
-| `action` | `id` des geklickten Buttons |
+| `input` | Form field values as strings, e.g. `input.url` |
+| `files` | Uploaded files (only for a `file` field): `{ path, filename, originalname, size }`. Already stored in `/data/media`. |
+| `kind` | `"music"` or `"ambience"` (selected in the form) |
+| `action` | `id` of the clicked button |
 
-## Was `ctx` bietet
+## What `ctx` provides
 
-| Funktion | Zweck |
+| Helper | Purpose |
 |---|---|
-| `ctx.createTrack({ title, kind, url?, file?, live?, duration?, tags?, data?, status?, key?, ownTitle? })` | Track in der Bibliothek des angemeldeten Accounts anlegen. `url` = extern abspielen. `file` = Datei in `/data/media`. `live: true` = nicht spulbar. `data` = beliebige eigene Infos. **`key`** = Kennung der Quelle (z. B. Link oder Datei-Hash): Gibt es sie schon bei irgendeinem Account, wird sie nur verknüpft und das Ergebnis hat `linked: true` (bzw. `existing: true`, wenn dieser Account sie schon hat) – dann nichts herunterladen. `ownTitle: true` = der Titel stammt vom Benutzer, nicht von der Quelle. |
-| `ctx.updateTrack(id, patch)` | Titel, Dauer usw. nachträglich setzen (gilt für alle Accounts, die die Quelle verknüpft haben); ein laufender Track wird live aktualisiert |
-| `ctx.findTrack(t => …)` | vorhandenen Track dieser Quelle in der Bibliothek des Accounts finden |
-| `ctx.import(track, input, { errorHint })` | **Im Hintergrund in eine lokale MP3 umwandeln.** Der Track spielt schon währenddessen. Die Datei gehört allen verknüpften Tracks. `input` = `{ url }` (ffmpeg liest direkt) oder `{ command, args }` (stdout eines Programms, z. B. yt-dlp). Status und Fehler verwaltet der Kern. |
-| `ctx.probeDuration(pfad)` | Dauer einer Datei in Sekunden (ffprobe) |
-| `ctx.config(name, standard)` | liest die Umgebungsvariable `SOURCE_<ID>_<NAME>`, z. B. `SOURCE_MEINE_QUELLE_API_KEY` |
-| `ctx.error(status, text)` | Fehler, dessen Text in der Oberfläche angezeigt wird: `throw ctx.error(400, "…")` |
-| `ctx.log(...)` | Log-Ausgabe mit Quellen-Präfix |
-| `ctx.mediaDir` | Pfad zu `/data/media` |
+| `ctx.createTrack({ title, kind, url?, file?, live?, duration?, tags?, data?, status?, key?, ownTitle? })` | Create a track in the signed-in account's library. `url` = stream externally. `file` = file in `/data/media`. `live: true` = not seekable. `data` = arbitrary plugin metadata. **`key`** = source identifier (e.g. URL or file hash): if any account already has it, it is linked instead of duplicated and the result has `linked: true` (or `existing: true` if this account already has it) — skip downloading in that case. `ownTitle: true` = title came from the user, not the source. |
+| `ctx.updateTrack(id, patch)` | Update title, duration, etc. later (applies to all accounts linked to the source); updates a currently playing track live |
+| `ctx.findTrack(t => …)` | Find an existing track from this source in the current account's library |
+| `ctx.import(track, input, { errorHint })` | **Transcode in the background to a local MP3.** The track plays while importing. The resulting file is shared across linked tracks. `input` = `{ url }` (ffmpeg reads directly) or `{ command, args }` (stdout of a process, e.g. `yt-dlp`). Core handles status and errors. |
+| `ctx.probeDuration(path)` | Measure duration of a file or URL in seconds (`ffprobe`) |
+| `ctx.config(name, fallback)` | Read environment variable `SOURCE_<ID>_<NAME>`, e.g. `SOURCE_MY_SOURCE_API_KEY` |
+| `ctx.error(status, text)` | Throw a user-facing error shown in the UI: `throw ctx.error(400, "…")` |
+| `ctx.log(...)` | Log output prefixed with the source ID |
+| `ctx.mediaDir` | Path to `/data/media` |
 
-## Beispiel: SoundCloud, Bandcamp & Co. über yt-dlp
+## Example: SoundCloud, Bandcamp & more via yt-dlp
 
-yt-dlp kann neben YouTube [über 1000 Seiten](https://github.com/yt-dlp/yt-dlp/blob/master/supportedsites.md). Diese Quelle macht sie alle importierbar:
+`yt-dlp` supports [over 1,000 sites](https://github.com/yt-dlp/yt-dlp/blob/master/supportedsites.md) besides YouTube. This plugin makes them all importable:
 
 ```js
 // data/sources/ytdlp.js
 export default {
   id: "ytdlp",
-  label: "Andere Seiten",
-  description: "SoundCloud, Bandcamp, Vimeo … – alles, was yt-dlp kann.",
+  label: "Other Sites",
+  description: "SoundCloud, Bandcamp, Vimeo … – anything yt-dlp supports.",
   order: 15,
   fields: [{ name: "url", type: "url", label: "Link", placeholder: "https://soundcloud.com/…", required: true }],
   actions: [
-    { id: "play", label: "Importieren & spielen", primary: true, play: true },
-    { id: "add", label: "Nur importieren" },
+    { id: "play", label: "Import & play", primary: true, play: true },
+    { id: "add", label: "Import only" },
   ],
   async add({ input, kind }, ctx) {
     const url = input.url.trim();
@@ -111,18 +111,18 @@ export default {
 };
 ```
 
-## Beispiel: festes Webradio mit Senderliste
+## Example: static web radio station list
 
 ```js
 // data/sources/webradio.js
 const STATIONS = [
-  { title: "Mittelalter-Radio", url: "https://example.com/mittelalter.mp3", kind: "music" },
-  { title: "Regen & Gewitter", url: "https://example.com/rain.mp3", kind: "ambience" },
+  { title: "Medieval Radio", url: "https://example.com/medieval.mp3", kind: "music" },
+  { title: "Rain & Thunder", url: "https://example.com/rain.mp3", kind: "ambience" },
 ];
 
 export default {
   id: "webradio",
-  label: "Webradio",
+  label: "Web Radio",
   order: 35,
   fields: [],
   async browse({ query }) {
@@ -137,4 +137,4 @@ export default {
 };
 ```
 
-Die eingebauten Quellen in `server/src/sources/` (YouTube, Upload, Stream, Tabletop Audio) sind ebenfalls gute Vorlagen.
+The built-in sources in `server/src/sources/` (YouTube, Upload, Stream, Tabletop Audio) are also good references.

@@ -10,9 +10,6 @@ A self-hosted radio web app for Foundry VTT v13. You pick the music in a dedicat
 * The Foundry module is installed directly from the container
 * **Pluggable sources:** Each source is a single JavaScript file, see [SOURCES.md](SOURCES.md)
 
-> [!NOTE]
-> The web app UI and the Foundry module are in English (with a German translation included for the Foundry module); auxiliary developer docs ([CHANGELOG.md](CHANGELOG.md), [SOURCES.md](SOURCES.md), [PLAN.md](PLAN.md)) are in German.
-
 ## 1. Start the container
 
 Clone the repository onto the server where Foundry runs and create your own override configuration:
@@ -49,7 +46,7 @@ Open `https://radio.example.com/admin` and sign in as `admin` with `RADIO_PASSWO
 * The admin **only manages accounts**: it has no library or station of its own. At first there is no radio until you create an account.
 * **Libraries are strictly isolated.** No account can see another account's tracks or playlists.
 * **Identical files are stored only once on disk.** If two accounts import the same YouTube video or upload the same file, both libraries link to the same audio file (the second import finishes immediately). The file is only deleted when no account references it anymore.
-* **Upgrading from a version before 0.7:** Existing library items initially belong to no account. In `/admin`, a "legacy library" section lets you assign them to an account. Existing login sessions are invalidated, and each Foundry world must configure its station key once (Section 3).
+* **Upgrading from a version before 0.7:** Existing library items initially belong to no account. In `/admin`, a "Legacy library (pre-accounts)" section lets you assign them to an account. Existing login sessions are invalidated, and each Foundry world must configure its station key once (Section 3).
 
 ## 2. HTTPS via reverse proxy
 
@@ -249,8 +246,6 @@ module/                Foundry VTT v13 module (packaged and served as ZIP by the
 tools/                 Release script, unit tests, container smoke test
 .github/               Workflows: PR checks, dev image (main), release workflow
 ```
-
-Architecture notes and future ideas are documented in [PLAN.md](PLAN.md).
 
 ## License
 
