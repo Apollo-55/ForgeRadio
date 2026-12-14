@@ -4,6 +4,8 @@ Neue Einträge kommen unter „Unveröffentlicht“. Der Workflow „Version ver
 
 ## Unveröffentlicht
 
+## 0.8.0 (2026-12-14)
+
 - Public open-source release preparation: MIT license (`LICENSE`), English web UI, API messages, and documentation (`README.md`, `SOURCES.md`).
 
 ## 0.7.0 (2026-11-23)

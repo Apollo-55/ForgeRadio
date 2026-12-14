@@ -2,7 +2,7 @@
   "id": "foundry-radio",
   "title": "ForgeRadio",
   "description": "Plays synchronized music and ambience for all players, controlled via the external ForgeRadio web app without using Foundry Playlists or the Music Player.",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "license": "MIT",
   "authors": [
     {
